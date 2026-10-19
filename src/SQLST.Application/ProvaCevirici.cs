@@ -16,6 +16,10 @@ public sealed record ProvaPlani(
     bool WhereYok,                        // WHERE yok — "TÜM tablo etkilenecek" kırmızı uyarısı
     string? TopNotu);                     // sorguda TOP(n) varsa: sayım eşleşen TÜMÜNÜ sayar, DML en fazla n'i etkiler
 
+/// <summary>Toplu provanın (v23-S34) bir öğesi: metindeki sırası, planı YA DA "desteklenmiyor" notu, başladığı satır ve
+/// ifadenin orijinal metni (özet tablo / script başlıkları için).</summary>
+public sealed record ProvaOgesi(int Sira, ProvaPlani? Plan, string? Hata, int Satir, string IfadeMetni);
+
 /// <summary>
 /// 🔍 Sorgu provası çevirici (BF-2 — kullanıcı: "her update'ten önce select yapıp bakıyoruz",
 /// bu alışkanlığın otomasyonu). Tek ifadeli UPDATE/DELETE'i ScriptDom ile çözer ve WHERE/FROM
@@ -26,6 +30,71 @@ public sealed record ProvaPlani(
 public static class ProvaCevirici
 {
     public static (ProvaPlani? Plan, string? Hata) Cevir(string sql)
+    {
+        (List<TSqlStatement>? ifadeler, string? hata) = Coz(sql);
+        if (ifadeler is null)
+            return (null, hata);
+        if (ifadeler.Count > 1)
+            return (null, $"Prova TEK ifadeyle çalışır (metinde {ifadeler.Count} ifade var) — "
+                + "provasını istediğiniz UPDATE/DELETE'i seçili hale getirip tekrar deneyin.");
+        return Tek(sql, ifadeler[0]);
+    }
+
+    /// <summary>
+    /// Toplu prova (v23-S34 — kullanıcı 19 Eki 2026: "provayı editördeki TÜM update'ler için"): metindeki her
+    /// UPDATE/DELETE için bir öğe (plan ya da "desteklenmiyor" notu); UPDATE/DELETE olmayanlar (SELECT, INSERT,
+    /// DECLARE…) atlanır ve sayısı döner. Parse hatası/boş metin → Hata. Sıra metindeki sıradır (1'den).
+    /// </summary>
+    public static (IReadOnlyList<ProvaOgesi> Ogeler, int Atlanan, string? Hata) CevirHepsi(string sql)
+    {
+        (List<TSqlStatement>? ifadeler, string? hata) = Coz(sql);
+        if (ifadeler is null)
+            return ([], 0, hata);
+
+        var ogeler = new List<ProvaOgesi>();
+        int atlanan = 0;
+        foreach (TSqlStatement ifade in ifadeler)
+        {
+            if (ifade is not (UpdateStatement or DeleteStatement))
+            {
+                atlanan++;
+                continue;
+            }
+            (ProvaPlani? plan, string? ogeHata) = Tek(sql, ifade);
+            ogeler.Add(new ProvaOgesi(ogeler.Count + 1, plan, ogeHata, ifade.StartLine, Metin(sql, ifade)));
+        }
+        return (ogeler, atlanan, null);
+    }
+
+    /// <summary>
+    /// "📝 Editörde aç" script'i (v23-S34): her öğe için yorum başlığı (sıra, fiil, hedef, SET kolonları, WHERE'siz
+    /// uyarısı) + sayım + örnek SELECT; desteklenmeyen öğe yorum satırı olarak kalır. Yalnız SELECT — hiçbir şey
+    /// değiştirmez; kullanıcı düzenleyip istediği parçayı koşar.
+    /// </summary>
+    public static string ScriptUret(IReadOnlyList<ProvaOgesi> ogeler, string kaynakBaslik, DateTime zaman)
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine($"-- 🔍 PROVA script'i — \"{kaynakBaslik}\" sekmesinden ({zaman:yyyy-MM-dd HH:mm}). Yalnız SELECT; hiçbir şey değiştirmez.");
+        int n = ogeler.Count;
+        foreach (ProvaOgesi o in ogeler)
+        {
+            sb.AppendLine();
+            if (o.Plan is not { } p)
+            {
+                sb.AppendLine($"-- {o.Sira}/{n} · (satır {o.Satir}) desteklenmiyor: {o.Hata}");
+                continue;
+            }
+            string set = p.SetKolonlari.Count > 0 ? $" — SET {string.Join(", ", p.SetKolonlari)}" : "";
+            string uyari = p.WhereYok ? "   ⚠ WHERE YOK: tüm tablo" : "";
+            sb.AppendLine($"-- {o.Sira}/{n} · {p.Fiil} {p.Hedef}{set}{uyari}");
+            sb.AppendLine(p.SayimSql);
+            sb.AppendLine(p.OrnekSql);
+        }
+        return sb.ToString().TrimEnd();
+    }
+
+    /// <summary>Metni ScriptDom'la çözer; boş/çözümlenemeyen metinde null + mesaj.</summary>
+    private static (List<TSqlStatement>? Ifadeler, string? Hata) Coz(string sql)
     {
         if (string.IsNullOrWhiteSpace(sql))
             return (null, "Prova alınacak sorgu yok.");
@@ -38,13 +107,13 @@ public static class ProvaCevirici
                 : "Sorgu çözümlenemedi.");
 
         List<TSqlStatement> ifadeler = [.. script.Batches.SelectMany(b => b.Statements)];
-        if (ifadeler.Count == 0)
-            return (null, "Prova alınacak sorgu yok.");
-        if (ifadeler.Count > 1)
-            return (null, $"Prova TEK ifadeyle çalışır (metinde {ifadeler.Count} ifade var) — "
-                + "provasını istediğiniz UPDATE/DELETE'i seçili hale getirip tekrar deneyin.");
+        return ifadeler.Count == 0 ? (null, "Prova alınacak sorgu yok.") : (ifadeler, null);
+    }
 
-        return ifadeler[0] switch
+    /// <summary>Tek ifadenin çevirisi (tek ve toplu yolun ortak çekirdeği).</summary>
+    private static (ProvaPlani? Plan, string? Hata) Tek(string sql, TSqlStatement ifade)
+    {
+        return ifade switch
         {
             UpdateStatement { WithCtesAndXmlNamespaces: not null } or DeleteStatement { WithCtesAndXmlNamespaces: not null }
                 => (null, "CTE'li (WITH …) sorguların provası henüz desteklenmiyor."),

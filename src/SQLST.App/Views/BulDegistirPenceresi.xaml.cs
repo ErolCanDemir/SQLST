@@ -21,6 +21,23 @@ public partial class BulDegistirPenceresi : Window
         Loaded += (_, _) => { BulKutusu.Text = editor.SelectedText.Contains('\n') ? "" : editor.SelectedText; BulKutusu.Focus(); BulKutusu.SelectAll(); };
     }
 
+    /// <summary>Ctrl+F panelinden açılış (kullanıcı 19 Eki 2026): arama metni ve seçenekler panelden DOLU gelir;
+    /// metin boşsa editördeki seçim kullanılır.</summary>
+    public BulDegistirPenceresi(TextEditor editor, string? bul, bool buyukKucuk, bool tamSozcuk, bool regex)
+        : this(editor)
+    {
+        Loaded += (_, _) =>
+        {
+            if (!string.IsNullOrEmpty(bul))
+                BulKutusu.Text = bul;
+            BuyukKucuk.IsChecked = buyukKucuk;
+            TamSozcuk.IsChecked = tamSozcuk;
+            RegexKutusu.IsChecked = regex;
+            BulKutusu.SelectAll();
+            DegistirKutusu.Focus(); // metin hazır — doğrudan değiştirme yazılır
+        };
+    }
+
     private Regex? Desen()
     {
         Regex? d = BulDegistirci.Desen(BulKutusu.Text, BuyukKucuk.IsChecked == true,

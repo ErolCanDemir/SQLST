@@ -234,6 +234,128 @@ public static partial class KayitHaritasi
         return sonuc;
     }
 
+    // ── v3 AĞAÇ (v23-S35 — kullanıcı 19 Eki 2026: "bir satırı seçtim, o satırın Id'sinin FK olarak bağlı olduğu tüm
+    // tablolar; sonra onların Id'lerinin bağlı olduğu tablolar… 1. tablodan ağaç şeklinde SADECE Id değerleriyle.
+    // Araç'taki KullaniciId'nin gittiği tablo İSTEMİYORUM"). ▲ yönü haritadan çıktı; ▼ yönü kök satırdan başlayıp
+    // her düğümün anahtarını işaret eden tablolara iner (derinlik sınırı çağıranda). Yukarıdaki v2 üreticileri
+    // (IliskiSorgulari/IkinciSeviye/SuzulmusScriptUret) UI'da artık kullanılmaz; DELETE script'i ve eski testler
+    // için duruyor. [İlişki] kolonunda ok işareti YOK, yalnız tablo adı (kullanıcı: "tablo adını koy geç").
+
+    /// <summary>Ağaç düğümü: tablo + derinlik + hangi bağdan geldiği + kök→buraya yol + koşul + sorgular.</summary>
+    public sealed record Dugum(
+        string Sema, string Ad, int Derinlik, string IliskiOzeti, IReadOnlyList<string> Yol,
+        string Kosul, string Sql, string VarlikSql)
+    {
+        public string TamAd => $"{Sema}.{Ad}";
+
+        /// <summary>Script yorumu / özet satırı: "dbo.Plaka (AracId → Arac.Id)"; derin düğümde yol eklenir.</summary>
+        public string Baslik => Derinlik <= 1
+            ? $"{TamAd} ({IliskiOzeti})"
+            : $"{TamAd} ({IliskiOzeti}) · {string.Join(" › ", Yol.Skip(1))} üzerinden";
+    }
+
+    /// <summary>
+    /// Kökün doğrudan altları: bu tabloyu (anahtarını) işaret eden her FK için kaynak tablodan satırın anahtar
+    /// değerleriyle seçim. Satırda anahtar değeri NULL/yoksa o bağ atlanır. Kendine dönen FK (Personel.YoneticiId →
+    /// Personel.Id) burada geçerlidir (bu kaydın altındakiler); derine inişte döngü <see cref="Cocuklar"/>'da kesilir.
+    /// </summary>
+    public static IReadOnlyList<Dugum> KokAltlari(
+        SemaNesnesi tablo, IReadOnlyDictionary<string, object?> satir,
+        IReadOnlyList<YabanciAnahtar> fkler, ILehce lehce, int tavan = 100)
+    {
+        LiteralKurallari kurallar = lehce.LiteralKurallari;
+        var sonuc = new List<Dugum>();
+        foreach (YabanciAnahtar fk in fkler)
+        {
+            if (!fk.HedefTablo.Equals(tablo.Ad, StringComparison.OrdinalIgnoreCase)
+                || !fk.HedefSema.Equals(tablo.Sema, StringComparison.OrdinalIgnoreCase))
+                continue;
+            var parcalar = new List<string>();
+            bool tam = true;
+            for (int i = 0; i < fk.KaynakKolonlar.Count && i < fk.HedefKolonlar.Count; i++)
+            {
+                if (!satir.TryGetValue(fk.HedefKolonlar[i], out object? deger) || deger is null or DBNull)
+                { tam = false; break; }
+                parcalar.Add($"{lehce.TirnaklaTanimlayici(fk.KaynakKolonlar[i])} = {LiteralYazici.Yaz(deger, kurallar)}");
+            }
+            if (!tam || parcalar.Count == 0)
+                continue;
+            string kosul = string.Join(" AND ", parcalar);
+            string ozet = $"{string.Join(",", fk.KaynakKolonlar)} → {tablo.Ad}.{string.Join(",", fk.HedefKolonlar)}";
+            sonuc.Add(DugumKur(fk.KaynakSema, fk.KaynakTablo, 1, ozet, [tablo.TamAd], kosul, lehce, tavan));
+        }
+        return sonuc;
+    }
+
+    /// <summary>
+    /// Bir düğümün altları: düğümü işaret eden FK'lar, koşul ALT SORGUYLA zincirlenir —
+    /// <c>C.fk IN (SELECT D.anahtar FROM D WHERE &lt;D'nin koşulu&gt;)</c> (çok kolonlu FK'da EXISTS). Veri önce
+    /// çekilmez; iç içe alt sorgular her motorda çalışır. Kökten bu düğüme giden YOLDAKİ tablolara ve düğümün
+    /// kendisine dönülmez (döngü: A→B→A, kendine referans).
+    /// </summary>
+    public static IReadOnlyList<Dugum> Cocuklar(Dugum ust, IReadOnlyList<YabanciAnahtar> fkler, ILehce lehce, int tavan = 100)
+    {
+        var sonuc = new List<Dugum>();
+        var yasak = new HashSet<string>(ust.Yol, StringComparer.OrdinalIgnoreCase) { ust.TamAd };
+        string ustTam = lehce.TamAdYaz(ust.Sema, ust.Ad);
+
+        foreach (YabanciAnahtar fk in fkler)
+        {
+            if (!fk.HedefTablo.Equals(ust.Ad, StringComparison.OrdinalIgnoreCase)
+                || !fk.HedefSema.Equals(ust.Sema, StringComparison.OrdinalIgnoreCase)
+                || fk.KaynakKolonlar.Count == 0 || fk.KaynakKolonlar.Count != fk.HedefKolonlar.Count
+                || yasak.Contains($"{fk.KaynakSema}.{fk.KaynakTablo}"))
+                continue;
+
+            string kosul = fk.KaynakKolonlar.Count == 1
+                ? $"{lehce.TirnaklaTanimlayici(fk.KaynakKolonlar[0])} IN (SELECT {lehce.TirnaklaTanimlayici(fk.HedefKolonlar[0])} FROM {ustTam} WHERE {ust.Kosul})"
+                : "EXISTS (SELECT 1 FROM " + ustTam + " WHERE "
+                  + string.Join(" AND ", fk.KaynakKolonlar.Zip(fk.HedefKolonlar, (kk, hk) =>
+                        $"{lehce.TirnaklaTanimlayici(ust.Ad)}.{lehce.TirnaklaTanimlayici(hk)} = "
+                      + $"{lehce.TirnaklaTanimlayici(fk.KaynakTablo)}.{lehce.TirnaklaTanimlayici(kk)}"))
+                  + $" AND ({ust.Kosul}))";
+            string ozet = $"{string.Join(",", fk.KaynakKolonlar)} → {ust.Ad}.{string.Join(",", fk.HedefKolonlar)}";
+            sonuc.Add(DugumKur(fk.KaynakSema, fk.KaynakTablo, ust.Derinlik + 1, ozet, [.. ust.Yol, ust.TamAd], kosul, lehce, tavan));
+        }
+        return sonuc;
+    }
+
+    private static Dugum DugumKur(string sema, string ad, int derinlik, string ozet, IReadOnlyList<string> yol,
+        string kosul, ILehce lehce, int tavan)
+    {
+        string etiket = $"{sema}.{ad}"; // [İlişki] = yalnız tablo adı (kullanıcı 19 Eki: ok işareti yok)
+        string sql = $"SELECT {lehce.SatirSinirBasi(tavan)}{LiteralYazici.Yaz(etiket, lehce.LiteralKurallari)} AS {lehce.TirnaklaTanimlayici("İlişki")}, * "
+                   + $"FROM {lehce.TamAdYaz(sema, ad)} WHERE {kosul}{lehce.SatirSinirSonu(tavan)};";
+        return new Dugum(sema, ad, derinlik, ozet, yol, kosul, sql, VarlikSorgusu(sema, ad, kosul, lehce));
+    }
+
+    /// <summary>
+    /// Ağaç script'i: başta yorumla ağaç özeti (girinti = derinlik), sonra her DOLU düğüm için "-- başlık" + SELECT.
+    /// <paramref name="dugumler"/> derinlik-öncelikli (DFS) sırada gelir — özet de o sırayla ağaç gibi okunur.
+    /// </summary>
+    public static string AgacScriptUret(
+        string kokTamAd, string kokOzeti, IReadOnlyList<Dugum> dugumler, int bosSayisi, string? not = null)
+    {
+        int dogrudan = dugumler.Count(d => d.Derinlik == 1);
+        var sb = new StringBuilder();
+        sb.AppendLine($"-- 🕸 Kayıt Haritası · kaynak: {kokTamAd} [{kokOzeti}] · {dugumler.Count} düğüm ({dogrudan} doğrudan · {dugumler.Count - dogrudan} dolaylı), her biri TOP 100.");
+        sb.Append("-- Yalnız bu kaydın anahtarını işaret edenler, aşağı doğru (girinti = derinlik).");
+        sb.AppendLine(bosSayisi > 0 ? $" {bosSayisi} dal boş çıktı, getirilmedi." : "");
+        if (not is { Length: > 0 })
+            sb.AppendLine($"-- {not}");
+        sb.AppendLine($"-- {kokTamAd} [{kokOzeti}]");
+        foreach (Dugum d in dugumler)
+            sb.AppendLine($"-- {new string(' ', 2 * d.Derinlik)}{d.TamAd} ({d.IliskiOzeti})");
+        sb.AppendLine();
+        foreach (Dugum d in dugumler)
+        {
+            sb.AppendLine($"-- {d.Baslik}");
+            sb.AppendLine(d.Sql);
+            sb.AppendLine();
+        }
+        return sb.ToString().TrimEnd();
+    }
+
     /// <summary>İlişki sorgularını yorumlu tek script'e döker — sekmede çalıştırılır/düzenlenir.</summary>
     public static string ScriptUret(string tablo, IReadOnlyDictionary<string, object?> satir, IReadOnlyList<Iliski> iliskiler)
         => $"-- 🕸 Kayıt Haritası · kaynak: {tablo} · {iliskiler.Count} ilişki (her biri TOP 100)\n"
@@ -345,12 +467,19 @@ public static partial class KayitHaritasi
     {
         if (iliskiDegeri is not string s)
             return null;
+        // v2 başlığı ("▼▼ sema.ad (…) · … üzerinden") ya da v3 etiketi: TÜM değer tek bir "sema.ad"/"ad"
+        // tanımlayıcısı (boşluksuz) — sıradan hücre metni ("sıradan hücre değeri") harita sanılmaz.
         Match m = IliskiBasligiDeseni().Match(s.TrimStart());
+        if (!m.Success)
+            m = DuzEtiketDeseni().Match(s.Trim());
         return m.Success ? (m.Groups["sema"].Value, m.Groups["ad"].Value) : null;
     }
 
     [GeneratedRegex(@"^[▲▼]+\s+(?:(?<sema>[^.\s(]+)\.)?(?<ad>[^\s(]+)")]
     private static partial Regex IliskiBasligiDeseni();
+
+    [GeneratedRegex(@"^(?:(?<sema>[\p{L}\p{N}_]+)\.)?(?<ad>[\p{L}\p{N}_]+)$")]
+    private static partial Regex DuzEtiketDeseni();
 
     [GeneratedRegex(@"\bJOIN\b", RegexOptions.IgnoreCase)]
     private static partial Regex JoinDeseni();

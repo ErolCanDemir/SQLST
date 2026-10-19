@@ -913,6 +913,18 @@ public partial class SorguSekmesiViewModel : ObservableObject, ISekme
 
     private string? _provaMetni;       // "Şimdi çalıştır" TAM prova edilen metni koşar (seçim dahil)
     private int _provaSatirTabani = 1;
+    private string? _provaScript;      // v23-S34: "📝 Editörde aç" — üretilen SELECT script'i
+
+    /// <summary>v23-S34 köprüsü (MainViewModel bağlar): prova script'ini yeni sekmede açar (sql, veritabanı).</summary>
+    public Action<string, string?>? ProvaScriptiniAc { get; set; }
+
+    /// <summary>📝 Editörde aç (kullanıcı 19 Eki 2026): Prova'nın arkada koştuğu SELECT'ler yeni sekmede — düzenle, koş.</summary>
+    [RelayCommand]
+    private void ProvaEditordeAc()
+    {
+        if (_provaScript is { } script)
+            ProvaScriptiniAc?.Invoke(script, SecilenVeritabani);
+    }
 
     /// <summary>
     /// DML'i ÇALIŞTIRMADAN etkisini gösterir: <see cref="ProvaCevirici"/> UPDATE/DELETE'i
@@ -935,45 +947,124 @@ public partial class SorguSekmesiViewModel : ObservableObject, ISekme
         }
 
         string metin = MetinSaglayici?.Invoke() ?? Belge.Text;
-        (ProvaPlani? plan, string? hata) = ProvaCevirici.Cevir(metin);
-        if (plan is null)
+        // v23-S34 (kullanıcı 19 Eki: "provayı editördeki TÜM update'ler için"): metindeki her UPDATE/DELETE
+        // bir öğe; tek öğe eski (ayrıntılı) banda, birden çok öğe özet tablo + öğe başına ilk 10'a gider.
+        (IReadOnlyList<ProvaOgesi> ogeler, int atlanan, string? hata) = ProvaCevirici.CevirHepsi(metin);
+        if (hata is not null || ogeler.All(o => o.Plan is null))
         {
             ProvaBandi = null;
-            Mesajlar = "🔍 Prova: " + hata;
+            Mesajlar = "🔍 Prova: " + (hata
+                ?? (ogeler.Count == 1 ? ogeler[0].Hata
+                    : ogeler.Count == 0 ? $"metinde UPDATE/DELETE yok ({atlanan} ifade atlandı) — prova yalnız UPDATE ve DELETE için çalışır."
+                    : "metindeki UPDATE/DELETE'lerin hiçbiri desteklenmiyor: " + string.Join(" · ", ogeler.Select(o => $"{o.Sira}. {o.Hata}"))));
             SonucSekmeIndex = 1;
             return;
         }
 
         try
         {
-            QueryResult sonuc = await (await OturumHazirAsync(profil)).CalistirAsync(
-                plan.SayimSql + "\n" + plan.OrnekSql, SecenekleriKur(), CancellationToken.None);
-            if (sonuc.Hata is not null || sonuc.ResultSetler.Count < 2)
+            IDbOturum oturum = await OturumHazirAsync(profil);
+            _provaMetni = metin;
+            _provaSatirTabani = SecimBasiSatiri?.Invoke() ?? 1;
+            _provaScript = ProvaCevirici.ScriptUret(ogeler, Baslik, DateTime.Now);
+
+            if (ogeler.Count == 1)
             {
-                Mesajlar = "🔍 Prova koşulamadı: " + (sonuc.Hata?.Mesaj ?? "beklenen sonuç gelmedi.");
-                SonucSekmeIndex = 1;
+                ProvaPlani plan = ogeler[0].Plan!;
+                QueryResult sonuc = await oturum.CalistirAsync(
+                    plan.SayimSql + "\n" + plan.OrnekSql, SecenekleriKur(), CancellationToken.None);
+                if (sonuc.Hata is not null || sonuc.ResultSetler.Count < 2)
+                {
+                    Mesajlar = "🔍 Prova koşulamadı: " + (sonuc.Hata?.Mesaj ?? "beklenen sonuç gelmedi.");
+                    SonucSekmeIndex = 1;
+                    return;
+                }
+
+                long sayi = Convert.ToInt64(sonuc.ResultSetler[0].Satirlar[0][0]);
+                SonucSeti ornek = SonucBicimleyici.TabloyaCevir(sonuc.ResultSetler[1]);
+                SonucSetleri = [new SonucSetiGorunumu
+                {
+                    Set = ornek,
+                    Baslik = $"🔍 PROVA — etkilenecek ilk {ornek.SatirSayisi:N0} satır (hiçbir şey değişmedi)",
+                    BaslikGorunur = true,
+                }];
+                SonucSekmeIndex = 0;
+                Mesajlar = "";
+
+                string setNotu = plan.SetKolonlari.Count > 0
+                    ? $" — SET edilecek kolonlar: {string.Join(", ", plan.SetKolonlari)}" : "";
+                ProvaBandi = (plan.WhereYok
+                        ? $"🔍 ⚠ WHERE YOK — {plan.Fiil} {plan.Hedef} TÜM TABLOYU etkileyecek: {sayi:N0} satır!"
+                        : $"🔍 {plan.Fiil} {plan.Hedef}: {sayi:N0} satır etkilenecek.")
+                    + setNotu + (plan.TopNotu is null ? "" : " " + plan.TopNotu)
+                    + (atlanan > 0 ? $" ({atlanan} ifade atlandı — UPDATE/DELETE değil)" : "");
                 return;
             }
 
-            long sayi = Convert.ToInt64(sonuc.ResultSetler[0].Satirlar[0][0]);
-            SonucSeti ornek = SonucBicimleyici.TabloyaCevir(sonuc.ResultSetler[1]);
-            SonucSetleri = [new SonucSetiGorunumu
+            // Toplu: her öğe AYRI koşar — biri hata verirse (tablo yok vb.) o satır notla gelir, diğerleri yine gösterilir.
+            var ozetSatirlar = new List<object?[]>();
+            var setler = new List<SonucSetiGorunumu>();
+            long toplam = 0;
+            int update = 0, delete = 0;
+            var wheresizler = new List<string>();
+            foreach (ProvaOgesi o in ogeler)
             {
-                Set = ornek,
-                Baslik = $"🔍 PROVA — etkilenecek ilk {ornek.SatirSayisi:N0} satır (hiçbir şey değişmedi)",
+                if (o.Plan is not { } plan)
+                {
+                    ozetSatirlar.Add([o.Sira, "—", $"(satır {o.Satir})", DBNull.Value, "", $"desteklenmiyor: {o.Hata}"]);
+                    continue;
+                }
+                QueryResult sonuc = await oturum.CalistirAsync(
+                    plan.SayimSql + "\n" + plan.OrnekSql, SecenekleriKur(), CancellationToken.None);
+                string setKolon = string.Join(", ", plan.SetKolonlari);
+                if (sonuc.Hata is not null || sonuc.ResultSetler.Count < 2)
+                {
+                    ozetSatirlar.Add([o.Sira, plan.Fiil, plan.Hedef, DBNull.Value, setKolon,
+                        "⚠ koşulamadı: " + (sonuc.Hata?.Mesaj ?? "beklenen sonuç gelmedi")]);
+                    continue;
+                }
+                long sayi = Convert.ToInt64(sonuc.ResultSetler[0].Satirlar[0][0]);
+                toplam += sayi;
+                if (plan.Fiil == "UPDATE") update++; else delete++;
+                string not = plan.WhereYok ? "⚠ WHERE YOK — tüm tablo" : "";
+                if (plan.WhereYok)
+                    wheresizler.Add($"{o.Sira}. {plan.Fiil} {plan.Hedef} ({sayi:N0})");
+                if (plan.TopNotu is not null)
+                    not += (not.Length > 0 ? " · " : "") + plan.TopNotu;
+                ozetSatirlar.Add([o.Sira, plan.Fiil, plan.Hedef, sayi, setKolon, not]);
+                SonucSeti ornek = SonucBicimleyici.TabloyaCevir(sonuc.ResultSetler[1]);
+                setler.Add(new SonucSetiGorunumu
+                {
+                    Set = ornek,
+                    Baslik = $"🔍 {o.Sira}/{ogeler.Count} {plan.Fiil} {plan.Hedef} — etkilenecek ilk {ornek.SatirSayisi:N0} satır",
+                    BaslikGorunur = true,
+                });
+            }
+
+            var ozet = new ResultSetData
+            {
+                Kolonlar =
+                [
+                    new("#", "int", typeof(int)), new("Fiil", "nvarchar", typeof(string)), new("Hedef", "nvarchar", typeof(string)),
+                    new("Etkilenecek", "bigint", typeof(long)), new("SET edilecek kolonlar", "nvarchar", typeof(string)),
+                    new("Not", "nvarchar", typeof(string)),
+                ],
+                Satirlar = ozetSatirlar,
+            };
+            setler.Insert(0, new SonucSetiGorunumu
+            {
+                Set = SonucBicimleyici.TabloyaCevir(ozet),
+                Baslik = $"🔍 PROVA ÖZETİ — {ogeler.Count} ifade (hiçbir şey değişmedi)",
                 BaslikGorunur = true,
-            }];
+            });
+            SonucSetleri = [.. setler];
             SonucSekmeIndex = 0;
             Mesajlar = "";
 
-            _provaMetni = metin;
-            _provaSatirTabani = SecimBasiSatiri?.Invoke() ?? 1;
-            string setNotu = plan.SetKolonlari.Count > 0
-                ? $" — SET edilecek kolonlar: {string.Join(", ", plan.SetKolonlari)}" : "";
-            ProvaBandi = (plan.WhereYok
-                    ? $"🔍 ⚠ WHERE YOK — {plan.Fiil} {plan.Hedef} TÜM TABLOYU etkileyecek: {sayi:N0} satır!"
-                    : $"🔍 {plan.Fiil} {plan.Hedef}: {sayi:N0} satır etkilenecek.")
-                + setNotu + (plan.TopNotu is null ? "" : " " + plan.TopNotu);
+            ProvaBandi = $"🔍 {ogeler.Count} ifade prova edildi — {update} UPDATE · {delete} DELETE · toplam {toplam:N0} satır etkilenecek."
+                + (wheresizler.Count > 0 ? $" ⚠ WHERE'siz: {string.Join(", ", wheresizler)} — TÜM TABLO!" : "")
+                + (ogeler.Any(o => o.Plan is null) ? $" {ogeler.Count(o => o.Plan is null)} ifade desteklenmiyor (özette)." : "")
+                + (atlanan > 0 ? $" {atlanan} ifade atlandı (UPDATE/DELETE değil)." : "");
         }
         catch (Exception ex)
         {

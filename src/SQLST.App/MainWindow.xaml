@@ -4285,6 +4285,11 @@
                                                     Command="{Binding ProvaOnaylaCommand}"
                                                     ToolTip="Prova edilen sorguyu olağan yoldan (tüm korumalarla) çalıştırır"
                                                     AutomationProperties.AutomationId="BtnProvaOnayla" />
+                                            <!-- 📝 Editörde aç (v23-S34): Prova'nın arkada koştuğu SELECT'ler yeni sekmede — düzenle, koş -->
+                                            <Button DockPanel.Dock="Right" Content="📝 Editörde aç" Padding="14,4" Margin="12,0,0,0"
+                                                    Command="{Binding ProvaEditordeAcCommand}"
+                                                    ToolTip="Prova SELECT'lerini (sayım + ilk 10, her ifade için) yeni sekmede açar — yalnız SELECT; düzenleyip istediğiniz parçayı koşarsınız"
+                                                    AutomationProperties.AutomationId="BtnProvaEditordeAc" />
                                             <TextBlock Text="{Binding ProvaBandi}" VerticalAlignment="Center"
                                                        FontWeight="SemiBold" Foreground="{DynamicResource BilgiMetinFircasi}" TextWrapping="Wrap"
                                                        AutomationProperties.AutomationId="LblProvaBandi" />
@@ -4520,9 +4525,9 @@
                                                                                       Click="KayitHaritasiDelete_Click" Tag="M:Script"
                                                                                       ToolTip="Önce ▼ bağlı alt kayıtlar sonra bu satır için DELETE script'i üretir — ÇALIŞTIRMAZ; Güvenli Yazma açıkken koşup 🔍 ile görüp karar verirsiniz"
                                                                                       AutomationProperties.AutomationId="MenuKayitHaritasiDelete" />
-                                                                            <MenuItem Header="🕸 Kayıt haritası (bağlı satırlar)"
+                                                                            <MenuItem Header="🕸 Kayıt haritası (bu kaydın altındakiler — ağaç)"
                                                                                       Click="KayitHaritasi_Click" Tag="M:Script"
-                                                                                      ToolTip="Seçili satırın işaret ettiği (▲) ve bu satırı işaret eden (▼) kayıtları çoklu grid olarak getirir — sorgular düzenlenebilir script'tir"
+                                                                                      ToolTip="Seçili satırın anahtarını işaret eden tabloları, onların altındakileri… aşağı doğru ağaç olarak getirir (yalnız dolu dallar; her düğüm ayrı grid) — sorgular düzenlenebilir script'tir"
                                                                                       AutomationProperties.AutomationId="MenuKayitHaritasi" />
                                                                             <MenuItem Header="⧉ IN listesi olarak kopyala"
                                                                                       Click="InListeKopyala_Click" Tag="M:Mssql"

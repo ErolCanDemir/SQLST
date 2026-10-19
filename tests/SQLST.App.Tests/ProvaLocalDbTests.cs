@@ -85,4 +85,86 @@ public class ProvaLocalDbTests
                 .GetAwaiter().GetResult();
         }
     }
+
+    /// <summary>v23-S34 toplu prova (kullanıcı 19 Eki: "tüm update'ler için + editörde aç"): 2 UPDATE + 1 DELETE + 1 SELECT
+    /// → bant özet (3 ifade, toplam satır, WHERE'siz uyarısı, 1 atlandı); sonuçlar = özet tablo + öğe başına ilk 10; var
+    /// olmayan tabloya giden öğe özet satırında "koşulamadı" notuyla kalır, diğerleri yine sayılır; tablo DEĞİŞMEZ;
+    /// "📝 Editörde aç" köprüyü script + veritabanıyla çağırır.</summary>
+    [Fact]
+    public void Toplu_prova_ozet_tablo_ve_editorde_ac()
+    {
+        Dispatcher d = StaOrtak.Sta();
+        var executor = new SqlExecutor(new LehceSaglayici(new DpapiSecretProtector()));
+        Task<QueryResult> Kos(string sql) => executor.ExecuteAsync(Profil(), sql,
+            new ExecuteOptions { VeritabaniOverride = "tempdb" }, CancellationToken.None);
+
+        Kos("""
+            IF OBJECT_ID('tempdb.dbo.SqlstProvaT') IS NOT NULL DROP TABLE tempdb.dbo.SqlstProvaT;
+            CREATE TABLE tempdb.dbo.SqlstProvaT (Id int PRIMARY KEY, Sehir nvarchar(20), Durum nvarchar(10));
+            INSERT INTO tempdb.dbo.SqlstProvaT VALUES (1, N'İzmir', N'Aktif'), (2, N'İzmir', N'Aktif'), (3, N'Ankara', N'Aktif'), (4, N'Bursa', N'Pasif');
+            """).GetAwaiter().GetResult();
+        try
+        {
+            var acilan = new List<(string Sql, string? Db)>();
+            SorguSekmesiViewModel vm = d.Invoke(() =>
+            {
+                var saglayici = new LehceSaglayici(new DpapiSecretProtector());
+                ConnectionProfile profil = Profil();
+                var sekme = new SorguSekmesiViewModel(
+                    new QueryService(), new OturumFabrikasi(saglayici), saglayici,
+                    () => profil, () => false, () => false, () => 5, new ObservableCollection<string>(), "SQLST1");
+                sekme.SecilenVeritabani = "tempdb";
+                sekme.ProvaScriptiniAc = (sql, db) => acilan.Add((sql, db));
+                return sekme;
+            });
+
+            string? band = d.InvokeAsync(async () =>
+            {
+                vm.Belge.Text = """
+                    UPDATE dbo.SqlstProvaT SET Durum = N'Pasif' WHERE Sehir = N'İzmir';
+                    SELECT 1;
+                    DELETE FROM dbo.SqlstProvaT WHERE Sehir = N'Ankara';
+                    UPDATE dbo.SqlstProvaT SET Durum = N'X';
+                    UPDATE dbo.YokBoyleTablo SET a = 1 WHERE b = 2;
+                    """;
+                await vm.ProvaAsync();
+                return vm.ProvaBandi;
+            }).Task.Unwrap().GetAwaiter().GetResult();
+
+            Assert.NotNull(band);
+            Assert.Contains("4 ifade prova edildi", band);
+            Assert.Contains("2 UPDATE · 1 DELETE", band);       // koşulamayan öğe sayılmaz
+            Assert.Contains("toplam 7 satır", band);            // 2 + 1 + 4 (WHERE'siz)
+            Assert.Contains("WHERE'siz: 3. UPDATE dbo.SqlstProvaT (4)", band);
+            Assert.Contains("1 ifade atlandı", band);
+            d.Invoke(() =>
+            {
+                Assert.Equal(4, vm.SonucSetleri.Count); // özet + 3 koşan öğenin ilk 10'u
+                Assert.StartsWith("🔍 PROVA ÖZETİ — 4 ifade", vm.SonucSetleri[0].Baslik);
+                System.Data.DataTable ozet = vm.SonucSetleri[0].Set.Tablo;
+                Assert.Equal(4, ozet.Rows.Count);
+                Assert.Equal("DELETE", ozet.Rows[1]["Fiil"]);
+                Assert.Equal(1L, Convert.ToInt64(ozet.Rows[1]["Etkilenecek"]));
+                Assert.Contains("WHERE YOK", (string)ozet.Rows[2]["Not"]);
+                Assert.Contains("koşulamadı", (string)ozet.Rows[3]["Not"]);
+                Assert.StartsWith("🔍 1/4 UPDATE dbo.SqlstProvaT", vm.SonucSetleri[1].Baslik);
+                Assert.Equal(2, vm.SonucSetleri[1].Set.SatirSayisi);
+
+                ((System.Windows.Input.ICommand)vm.ProvaEditordeAcCommand).Execute(null);
+            });
+            (string sql, string? db) = Assert.Single(acilan);
+            Assert.Equal("tempdb", db);
+            Assert.Contains("-- 1/4 · UPDATE dbo.SqlstProvaT — SET Durum", sql);
+            Assert.Contains("-- 3/4 · UPDATE dbo.SqlstProvaT — SET Durum   ⚠ WHERE YOK: tüm tablo", sql);
+            Assert.Contains("SELECT COUNT_BIG(*) AS [etkilenecek satır] FROM dbo.SqlstProvaT WHERE Sehir = N'Ankara';", sql);
+
+            QueryResult kontrol = Kos("SELECT COUNT(*) FROM tempdb.dbo.SqlstProvaT WHERE Durum = N'Aktif'").GetAwaiter().GetResult();
+            Assert.Equal(3, Convert.ToInt32(kontrol.ResultSetler[0].Satirlar[0][0])); // hiçbir şey değişmedi
+        }
+        finally
+        {
+            Kos("IF OBJECT_ID('tempdb.dbo.SqlstProvaT') IS NOT NULL DROP TABLE tempdb.dbo.SqlstProvaT;")
+                .GetAwaiter().GetResult();
+        }
+    }
 }

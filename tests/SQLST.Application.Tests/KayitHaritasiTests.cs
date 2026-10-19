@@ -367,4 +367,103 @@ public class KayitHaritasiTests
         Assert.DoesNotContain("boş çıktı", script);
         Assert.DoesNotContain("Atlanan tanım", script);
     }
+    // ── v23-S35: 🕸 AĞAÇ (kullanıcı 19 Eki 2026: "yalnız Id'nin bağlı olduğu tablolar, aşağı doğru ağaç") ─────
+
+    private static readonly IReadOnlyList<YabanciAnahtar> FiloFkler =
+    [
+        new("dbo", "Arac", ["KullaniciId"], "dbo", "Kullanici", ["Id"]),   // ▲ — ağaca GİRMEZ
+        new("dbo", "Arac", ["MarkaId"], "dbo", "Marka", ["Id"]),           // ▲ — ağaca GİRMEZ
+        new("dbo", "Plaka", ["AracId"], "dbo", "Arac", ["Id"]),
+        new("dbo", "Sigorta", ["AracId"], "dbo", "Arac", ["Id"]),
+        new("dbo", "PlakaCeza", ["PlakaId"], "dbo", "Plaka", ["Id"]),
+        new("dbo", "AracPlakaGecmisi", ["AracId", "PlakaId"], "dbo", "Plaka", ["AracId", "Id"]), // çok kolonlu
+        new("dbo", "Arac", ["SonPlakaId"], "dbo", "Plaka", ["Id"]),        // Plaka → Arac: DÖNGÜ, kesilir
+    ];
+
+    [Fact]
+    public void Kok_altlari_yalniz_asagi_yon_ve_etiket_tablo_adi()
+    {
+        var kok = KayitHaritasi.KokAltlari(
+            Gercek("dbo", "Arac"), new Dictionary<string, object?> { ["Id"] = 42, ["KullaniciId"] = 7, ["MarkaId"] = 3 },
+            FiloFkler, Kurallar);
+
+        Assert.Equal(["dbo.Plaka", "dbo.Sigorta"], kok.Select(d => d.TamAd)); // Kullanici/Marka (▲) YOK
+        KayitHaritasi.Dugum plaka = kok[0];
+        Assert.Equal(1, plaka.Derinlik);
+        Assert.Equal("dbo.Plaka (AracId → Arac.Id)", plaka.Baslik);
+        Assert.Equal(["dbo.Arac"], plaka.Yol);
+        Assert.Equal("[AracId] = 42", plaka.Kosul);
+        // [İlişki] = yalnız tablo adı, ok işareti yok (kullanıcı: "tablo adını koy geç")
+        Assert.Equal("SELECT TOP (100) N'dbo.Plaka' AS [İlişki], * FROM [dbo].[Plaka] WHERE [AracId] = 42;", plaka.Sql);
+        Assert.Equal("SELECT TOP (1) 1 FROM [dbo].[Plaka] WHERE [AracId] = 42;", plaka.VarlikSql);
+
+        // Anahtar değeri NULL/yok → o bağ yok.
+        Assert.Empty(KayitHaritasi.KokAltlari(Gercek("dbo", "Arac"), new Dictionary<string, object?> { ["Id"] = DBNull.Value }, FiloFkler, Kurallar));
+    }
+
+    [Fact]
+    public void Cocuklar_ic_ice_alt_sorgu_cok_kolonlu_exists_ve_dongu_kesilir()
+    {
+        var kok = KayitHaritasi.KokAltlari(Gercek("dbo", "Arac"), new Dictionary<string, object?> { ["Id"] = 42 }, FiloFkler, Kurallar);
+        KayitHaritasi.Dugum plaka = kok.Single(d => d.Ad == "Plaka");
+
+        var cocuklar = KayitHaritasi.Cocuklar(plaka, FiloFkler, Kurallar);
+
+        // Arac.SonPlakaId → Plaka.Id: Arac yolda (kök) → DÖNGÜ, gelmez.
+        Assert.Equal(["dbo.PlakaCeza", "dbo.AracPlakaGecmisi"], cocuklar.Select(d => d.TamAd));
+        KayitHaritasi.Dugum ceza = cocuklar[0];
+        Assert.Equal(2, ceza.Derinlik);
+        Assert.Equal(["dbo.Arac", "dbo.Plaka"], ceza.Yol);
+        Assert.Equal("dbo.PlakaCeza (PlakaId → Plaka.Id) · dbo.Plaka üzerinden", ceza.Baslik);
+        Assert.Equal("[PlakaId] IN (SELECT [Id] FROM [dbo].[Plaka] WHERE [AracId] = 42)", ceza.Kosul);
+        Assert.StartsWith("SELECT TOP (100) N'dbo.PlakaCeza' AS [İlişki], * FROM [dbo].[PlakaCeza] WHERE [PlakaId] IN (", ceza.Sql);
+        // Çok kolonlu FK → EXISTS (tuple-IN her motorda yok)
+        Assert.StartsWith("EXISTS (SELECT 1 FROM [dbo].[Plaka] WHERE [Plaka].[AracId] = [AracPlakaGecmisi].[AracId] AND [Plaka].[Id] = [AracPlakaGecmisi].[PlakaId] AND ([AracId] = 42))", cocuklar[1].Kosul);
+
+        // 3. seviye: alt sorgu İÇ İÇE zincirlenir; yol "Plaka › PlakaCeza üzerinden".
+        IReadOnlyList<YabanciAnahtar> fk3 = [.. FiloFkler, new YabanciAnahtar("dbo", "CezaOdeme", ["CezaId"], "dbo", "PlakaCeza", ["Id"])];
+        KayitHaritasi.Dugum odeme = Assert.Single(KayitHaritasi.Cocuklar(ceza, fk3, Kurallar));
+        Assert.Equal(3, odeme.Derinlik);
+        Assert.Equal("dbo.CezaOdeme (CezaId → PlakaCeza.Id) · dbo.Plaka › dbo.PlakaCeza üzerinden", odeme.Baslik);
+        Assert.Equal("[CezaId] IN (SELECT [Id] FROM [dbo].[PlakaCeza] WHERE [PlakaId] IN (SELECT [Id] FROM [dbo].[Plaka] WHERE [AracId] = 42))", odeme.Kosul);
+
+        // Kendine dönen FK: kökte geçerli (bu kaydın altındakiler), derine inişte kesilir.
+        IReadOnlyList<YabanciAnahtar> personel = [new("dbo", "Personel", ["YoneticiId"], "dbo", "Personel", ["Id"])];
+        KayitHaritasi.Dugum astlar = Assert.Single(KayitHaritasi.KokAltlari(Gercek("dbo", "Personel"), new Dictionary<string, object?> { ["Id"] = 1 }, personel, Kurallar));
+        Assert.Empty(KayitHaritasi.Cocuklar(astlar, personel, Kurallar));
+    }
+
+    [Fact]
+    public void Agac_scripti_ozet_girintili_ve_dugum_basina_select()
+    {
+        var kok = KayitHaritasi.KokAltlari(Gercek("dbo", "Arac"), new Dictionary<string, object?> { ["Id"] = 42 }, FiloFkler, Kurallar);
+        KayitHaritasi.Dugum plaka = kok[0];
+        KayitHaritasi.Dugum ceza = KayitHaritasi.Cocuklar(plaka, FiloFkler, Kurallar)[0];
+        // DFS sırası: Plaka, PlakaCeza, Sigorta
+        string script = KayitHaritasi.AgacScriptUret("dbo.Arac", "Id = 42", [plaka, ceza, kok[1]], bosSayisi: 1, not: "⚠ test notu");
+
+        string[] satirlar = script.Split(Environment.NewLine);
+        Assert.Equal("-- 🕸 Kayıt Haritası · kaynak: dbo.Arac [Id = 42] · 3 düğüm (2 doğrudan · 1 dolaylı), her biri TOP 100.", satirlar[0]);
+        Assert.Contains("1 dal boş çıktı, getirilmedi.", satirlar[1]);
+        Assert.Equal("-- ⚠ test notu", satirlar[2]);
+        Assert.Equal("-- dbo.Arac [Id = 42]", satirlar[3]);
+        Assert.Equal("--   dbo.Plaka (AracId → Arac.Id)", satirlar[4]);
+        Assert.Equal("--     dbo.PlakaCeza (PlakaId → Plaka.Id)", satirlar[5]);
+        Assert.Equal("--   dbo.Sigorta (AracId → Arac.Id)", satirlar[6]);
+        Assert.Contains("-- dbo.PlakaCeza (PlakaId → Plaka.Id) · dbo.Plaka üzerinden" + Environment.NewLine + "SELECT TOP (100) N'dbo.PlakaCeza'", script);
+        Assert.DoesNotContain("▼", script);
+        Assert.DoesNotContain("▲", script);
+    }
+
+    [Theory]
+    [InlineData("dbo.Plaka", "dbo", "Plaka")]          // v3: ok işaretsiz etiket
+    [InlineData("finans.Faturalar", "finans", "Faturalar")]
+    [InlineData("Plaka", "", "Plaka")]
+    public void Iliski_etiketi_ok_isaretsiz_de_cozulur(string etiket, string sema, string ad)
+    {
+        (string Sema, string Ad)? sonuc = KayitHaritasi.IliskiBasligindanTablo(etiket);
+        Assert.NotNull(sonuc);
+        Assert.Equal((sema, ad), sonuc.Value);
+    }
 }
+

@@ -1048,14 +1048,8 @@ public partial class MainWindow : Window // partial: GeneratedRegex
 
         // Sorgu penceresi içi arama (kullanıcı isteği 2026-07-20): AvalonEdit'in yerleşik
         // arama paneli — Ctrl+F açar, F3/Enter sonraki, Shift+F3 önceki, Esc kapatır.
-        // Butonların ne yaptığı belli olsun diye Türkçe tooltip'ler (kullanıcı isteği 2026-07-21).
-        var aramaPaneli = ICSharpCode.AvalonEdit.Search.SearchPanel.Install(editor);
-        aramaPaneli.Localization = new AramaYerellestirme();
-        // Eşleşme vurgusu TEMA-FARKINDA (v20-S17, kullanıcı bulgusu 2026-08-08): varsayılan açık
-        // yeşil, koyu temada açık metinle OKUNMUYORDU. Yarı saydam amber palet fırçası —
-        // DynamicResource olduğundan tema değişince kendiliğinden döner.
-        aramaPaneli.SetResourceReference(
-            ICSharpCode.AvalonEdit.Search.SearchPanel.MarkerBrushProperty, "AramaVurguFircasi");
+        // Türkçe tooltip'ler + tema-farkında vurgu + "Değiştir…" düğmesi (19 Eki 2026) AramaPaneliKurucu'da.
+        AramaPaneliKurucu.Kur(editor, BulDegistirAc);
 
         // Hatalı sorgu satırının altına kırmızı dalga (kullanıcı isteği 2026-07-23); Mongo'da VM doldurmaz.
         editor.TextArea.TextView.BackgroundRenderers.Add(new HataAltCizgisi(editor));
@@ -1352,10 +1346,7 @@ public partial class MainWindow : Window // partial: GeneratedRegex
         _editorler.Add(editor);
         editor.Unloaded += (_, _) => _editorler.Remove(editor);
 
-        var aramaPaneli = ICSharpCode.AvalonEdit.Search.SearchPanel.Install(editor);
-        aramaPaneli.Localization = new AramaYerellestirme();
-        aramaPaneli.SetResourceReference(
-            ICSharpCode.AvalonEdit.Search.SearchPanel.MarkerBrushProperty, "AramaVurguFircasi");
+        AramaPaneliKurucu.Kur(editor, BulDegistirAc);
 
         // IntelliSense tetikleri — ana editörle aynı hisler: '.' sonrası, cümle sözcüğü + boşluk,
         // 2 harflik kelime eşiği; Ctrl+Space aşağıdaki PreviewKeyDown'da.
@@ -1388,6 +1379,12 @@ public partial class MainWindow : Window // partial: GeneratedRegex
             }
         };
     }
+
+    /// <summary>Ctrl+F panelindeki "Değiştir…" / Ctrl+H (19 Eki 2026): Bul ve Değiştir penceresi panelin arama
+    /// metni ve seçenekleriyle dolu açılır — toplu değiştirme ("Tümünü değiştir") orada.</summary>
+    private void BulDegistirAc(ICSharpCode.AvalonEdit.TextEditor editor, ICSharpCode.AvalonEdit.Search.SearchPanel panel)
+        => PencereGoster(new Views.BulDegistirPenceresi(editor, panel.SearchPattern, panel.MatchCase, panel.WholeWords, panel.UseRegex)
+            { Owner = this });
 
     /// <summary>İmlecin hemen solundaki tanımlayıcı kelimenin uzunluğu (harf/rakam/alt çizgi).</summary>
     private static int ImlecKelimeUzunlugu(ICSharpCode.AvalonEdit.TextEditor editor)
@@ -2460,95 +2457,99 @@ public partial class MainWindow : Window // partial: GeneratedRegex
     /// dönüşmez — ama SESSİZCE de kaybolmaz: script sonunda yorumla listelenir (bkz.
     /// <see cref="SQLST.Application.KayitHaritasi.SuzulmusScriptUret"/>).
     /// </summary>
-    private async Task KayitHaritasiKurAsync(
+    /// <summary>Ağaçta en fazla kaç seviye inilir (v23-S35) — iç içe alt sorgu derinliği de bununla sınırlı kalır.</summary>
+    private const int HaritaEnFazlaDerinlik = 8;
+
+    /// <summary>
+    /// 🕸 Kayıt Haritası v3 — AŞAĞI DOĞRU AĞAÇ (v23-S35, kullanıcı 19 Eki 2026: "o satırın Id'sinin FK olarak bağlı
+    /// olduğu tablolar, sonra onların Id'lerinin bağlı olduğu tablolar… ağaç gibi; KullaniciId'nin gittiği tablo
+    /// istemiyorum"). ▲ yönü (satırın FK kolonlarının gittiği tablolar) artık YOK; kökten başlayıp her DOLU düğümün
+    /// altlarına derinlik-öncelikli inilir. Her düğüm için önce ucuz "dolu mu?" sondası (TOP 1); boş dal açılmaz
+    /// ve altına inilmez. Sonda tavanı (200) ve derinlik tavanı (8) — takılırsa script başında not.
+    /// </summary>
+    internal async Task KayitHaritasiKurAsync(
         SemaNesnesi tablo, Dictionary<string, object?> satir, SemaOnbellegi onbellek,
         ConnectionProfile profil, string? veritabani)
     {
         ILehce lehce = _lehceSaglayici.Getir(profil.Motor);
         IReadOnlyList<YabanciAnahtar> fkler = onbellek.YabanciAnahtarlar;
-        IReadOnlyList<SemaNesnesi> tablolar = onbellek.Nesneler;
 
-        // Süzgeçli ve süzgeçsiz listeyi ayrı ayrı üretip FARKINI alıyoruz: böylece "lookup diye neyi
-        // atladık" kullanıcıya raporlanabiliyor (sessiz eleme yok) ve saf katmanın imzası şişmiyor.
-        var hepsi = SQLST.Application.KayitHaritasi.IliskiSorgulari(
-            tablo, satir, fkler, lehce, tablolar: tablolar);
-        var birinci = SQLST.Application.KayitHaritasi.IliskiSorgulari(
-            tablo, satir, fkler, lehce, tablolar: tablolar, tanimTablolariniAtla: true);
-        var atlananTanim = hepsi.Where(h => !birinci.Any(b => b.Baslik == h.Baslik))
-            .Select(h => h.Baslik).ToList();
-
-        if (hepsi.Count == 0)
+        IReadOnlyList<SQLST.Application.KayitHaritasi.Dugum> kok =
+            SQLST.Application.KayitHaritasi.KokAltlari(tablo, satir, fkler, lehce);
+        if (kok.Count == 0)
         {
             Iletisim.Bilgi(this, "SQLST — Kayıt Haritası", "İlişki bulunamadı",
-                $"{tablo.TamAd} için şemada FK ilişkisi yok (ya da satırın FK kolonları NULL).");
+                $"{tablo.TamAd} tablosunun anahtarını işaret eden FK yok (ya da satırda anahtar değeri NULL) — "
+                + "bu kaydın altında bağlı kayıt olamaz.");
             return;
         }
 
-        var dolular = new List<SQLST.Application.KayitHaritasi.Iliski>();
-        int bosSayisi = 0;
-        var gorulen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        int sonda = 0;
-        bool tavanaTakildi = false;
+        var dolular = new List<SQLST.Application.KayitHaritasi.Dugum>();
+        int bosSayisi = 0, sonda = 0;
+        bool sondaTavani = false, derinlikTavani = false;
 
-        async Task<bool> DoluMuAsync(SQLST.Application.KayitHaritasi.Iliski i)
+        async Task<bool> DoluMuAsync(SQLST.Application.KayitHaritasi.Dugum d)
         {
             if (sonda >= HaritaEnFazlaSonda)
             {
-                tavanaTakildi = true;
+                sondaTavani = true;
                 return false;
             }
             sonda++;
-            _vm.Durum = $"🕸 Kayıt Haritası: {sonda}. ilişki yoklanıyor — {i.Sema}.{i.Ad}…";
-            (ResultSetData? set, string? _) = await _vm.TekSetSorguAsync(i.VarlikSql, veritabani, 1);
+            _vm.Durum = $"🕸 Kayıt Haritası: {sonda}. dal yoklanıyor — {d.TamAd} (seviye {d.Derinlik})…";
+            (ResultSetData? set, string? _) = await _vm.TekSetSorguAsync(d.VarlikSql, veritabani, 1);
             // Sorgu hata verirse (izin yok, tablo yok…) DOLU SAYMIYORUZ ama boş da demiyoruz:
-            // set null ise ilişkiyi atlıyoruz — uydurma bir "dolu" göstermek yanlış olurdu.
+            // set null ise dal atlanır — uydurma bir "dolu" göstermek yanlış olurdu.
             return set is { Satirlar.Count: > 0 };
         }
 
-        foreach (SQLST.Application.KayitHaritasi.Iliski i in birinci)
+        // Derinlik-öncelikli: dolu düğüm listeye girer, hemen altlarına inilir → script özeti ağaç gibi okunur.
+        async Task InAsync(SQLST.Application.KayitHaritasi.Dugum d)
         {
-            if (await DoluMuAsync(i))
+            if (!await DoluMuAsync(d))
             {
-                dolular.Add(i);
-                gorulen.Add($"{i.Sema}.{i.Ad}");
+                if (!sondaTavani)
+                    bosSayisi++;
+                return;
             }
-            else if (!tavanaTakildi)
+            dolular.Add(d);
+            if (d.Derinlik >= HaritaEnFazlaDerinlik)
             {
-                bosSayisi++;
+                if (SQLST.Application.KayitHaritasi.Cocuklar(d, fkler, lehce).Count > 0)
+                    derinlikTavani = true;
+                return;
             }
+            foreach (SQLST.Application.KayitHaritasi.Dugum c in SQLST.Application.KayitHaritasi.Cocuklar(d, fkler, lehce))
+                await InAsync(c);
         }
 
-        // 2. seviye YALNIZ dolu olanların üzerinden — boş bir tablonun komşusu da boş olur.
-        foreach (SQLST.Application.KayitHaritasi.Iliski d in dolular.ToList())
-        {
-            var ikinci = SQLST.Application.KayitHaritasi.IkinciSeviye(
-                d, tablo, fkler, lehce, tablolar: tablolar, tanimTablolariniAtla: true, gorulen: gorulen);
-            foreach (SQLST.Application.KayitHaritasi.Iliski i in ikinci)
-            {
-                if (await DoluMuAsync(i))
-                    dolular.Add(i);
-                else if (!tavanaTakildi)
-                    bosSayisi++;
-            }
-        }
+        foreach (SQLST.Application.KayitHaritasi.Dugum k in kok)
+            await InAsync(k);
 
         _vm.Durum = "";
         if (dolular.Count == 0)
         {
             Iletisim.Bilgi(this, "SQLST — Kayıt Haritası", "Bağlı kayıt yok",
-                $"{tablo.TamAd} için {hepsi.Count} ilişki var ama bu kayıt için hiçbiri dolu değil — "
-                + "bu satıra bağlı başka kayıt bulunmuyor.");
+                $"{tablo.TamAd} tablosunu {kok.Count} FK işaret ediyor ama bu kayıt için hiçbiri dolu değil — "
+                + "bu satırın altında bağlı kayıt bulunmuyor.");
             return;
         }
 
-        string? not = tavanaTakildi
-            ? $"⚠ SONDA TAVANI: en fazla {HaritaEnFazlaSonda} ilişki yoklandı, kalanlar denenmedi "
-              + "(harita çok dallanıyor — bu script eksik olabilir)."
-            : null;
+        var notlar = new List<string>();
+        if (sondaTavani)
+            notlar.Add($"⚠ SONDA TAVANI: en fazla {HaritaEnFazlaSonda} dal yoklandı, kalanlar denenmedi (harita çok dallanıyor — bu script eksik olabilir).");
+        if (derinlikTavani)
+            notlar.Add($"⚠ DERİNLİK TAVANI: {HaritaEnFazlaDerinlik}. seviyenin altına inilmedi — daha derine gitmek için haritadaki bir satıra tekrar sağ tık → Kayıt haritası.");
+
+        // Kök özeti: PK değerleri ("Id = 42"); PK yoksa anahtar bağlarından ilkinin kolonları.
+        string kokOzeti = string.Join(", ", tablo.Kolonlar.Where(k => k.PkMi)
+            .Select(k => $"{k.Ad} = {(satir.TryGetValue(k.Ad, out object? v) ? v : "?")}"));
+        if (kokOzeti.Length == 0)
+            kokOzeti = kok[0].Kosul;
 
         _vm.SekmeAcVeCalistir($"harita-{tablo.Ad}",
-            SQLST.Application.KayitHaritasi.SuzulmusScriptUret(
-                tablo.TamAd, dolular, bosSayisi, atlananTanim, not),
+            SQLST.Application.KayitHaritasi.AgacScriptUret(
+                tablo.TamAd, kokOzeti, dolular, bosSayisi, notlar.Count > 0 ? string.Join(" ", notlar) : null),
             veritabani);
     }
 

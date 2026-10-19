@@ -1426,6 +1426,12 @@
                             <Button Margin="5,0,0,0" Padding="8,2" Content="↓ Sonraki"
                                     ToolTip="Sonrakini bul (Enter · F3)"
                                     Command="{x:Static search:SearchCommands.FindNext}" />
+                            <!-- Değiştir… (kullanıcı 19 Eki 2026: "toplu replace arama panelinde görünsün"): Bul ve
+                                 Değiştir penceresini arama metni/seçeneklerle açar; komut bağı AramaPaneliKurucu'da. -->
+                            <Button Margin="10,0,0,0" Padding="8,2" Content="Değiştir…"
+                                    ToolTip="Bul ve Değiştir (Ctrl+H) — arama metni ve seçeneklerle açılır; 'Tümünü değiştir' orada"
+                                    Command="{x:Static app:AramaKomutlari.Degistir}"
+                                    AutomationProperties.AutomationId="BtnAramaDegistir" />
                             <Button Margin="5,0,0,0" Padding="8,2" Content="✕ Kapat"
                                     ToolTip="Aramayı kapat (Esc)"
                                     Command="{x:Static search:SearchCommands.CloseSearchPanel}" />

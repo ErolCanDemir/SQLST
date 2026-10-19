@@ -957,6 +957,7 @@ public partial class MainViewModel : ObservableObject
         sekme.AlterOncesiYedekle = sql => AlterOncesiYedekleAsync(sql, sekme.SecilenVeritabani); // FG-5.5
         sekme.GeriAlDeposu = GeriAlDeposu;
         sekme.OnbellekGetir = db => OnbellekGetirAsync(db); // m.23: PK'ya varsayılan görüntü sıralaması // ⏪ V15-S3: Güvenli Yazma COMMIT'inde eski satırlar paketlenir
+        sekme.ProvaScriptiniAc = (sql, db) => SekmeAc("", sql, db); // 🔍 v23-S34: prova SELECT'leri yeni sekmede
         return sekme;
     }
 
