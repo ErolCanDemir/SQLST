@@ -1,0 +1,243 @@
+<Window x:Class="SQLST.App.Views.TabloTasarimPenceresi"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:avalon="http://icsharpcode.net/sharpdevelop/avalonedit"
+        xmlns:conv="clr-namespace:SQLST.App.Converters"
+        Title="SQLST — Tablo tasarımı" Width="1180" Height="680"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{DynamicResource PencereZeminFircasi}" Foreground="{DynamicResource MetinFircasi}">
+    <!-- 🛠 Tablo Tasarımı (v23-S36). Pencere HİÇ gösterilmez: içeriği AracSekmesiViewModel ile sekmeye taşınır — bu yüzden
+         DataContext ve kaynaklar PENCEREDE değil KÖK panelde durur (içerik pencereden kopunca kalıtım kopmasın). -->
+    <DockPanel x:Name="Kok">
+        <DockPanel.Resources>
+            <BooleanToVisibilityConverter x:Key="BoolGorunur" />
+            <conv:TersBoolGorunurluk x:Key="TersBoolGorunurluk" />
+            <conv:MetinVarsaGorunur x:Key="MetinVarsaGorunur" />
+            <!-- Onay kutusu hücresi: tek tıkla değişir (DataGridCheckBoxColumn iki tık isterdi). -->
+            <!-- Metin hücreleri dikeyde ortalı: Tip hücresindeki açılır kutu satırı yükseltir, yazı yukarıda asılı kalmasın. -->
+            <Style x:Key="HucreMetni" TargetType="TextBlock">
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="Margin" Value="6,0" />
+            </Style>
+            <Style x:Key="HucreKutusu" TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
+                <Setter Property="HorizontalAlignment" Value="Center" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+        </DockPanel.Resources>
+
+        <!-- Üst şerit: kimlik + eylemler -->
+        <Border DockPanel.Dock="Top" Background="{DynamicResource PanelZeminFircasi}"
+                BorderBrush="{DynamicResource KenarFircasi}" BorderThickness="0,0,0,1" Padding="10,7">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button Content="➕ Kolon" Padding="12,4" Margin="0,0,6,0" Command="{Binding KolonEkleCommand}"
+                            ToolTip="Sona yeni kolon ekler (kolon sırası değiştirilemez — yeni kolon hep sondadır)"
+                            AutomationProperties.AutomationId="BtnTasarimKolonEkle" />
+                    <Button Content="↺ Sıfırla" Padding="12,4" Margin="0,0,6,0" Command="{Binding SifirlaCommand}"
+                            ToolTip="Tüm düzenlemeleri atar — veritabanındaki hale döner"
+                            AutomationProperties.AutomationId="BtnTasarimSifirla" />
+                    <Button Content="📄 Script'i sekmede aç" Padding="12,4" Margin="0,0,6,0" Command="{Binding ScriptiAcCommand}"
+                            ToolTip="Üretilen script'i yeni sorgu sekmesinde açar — ÇALIŞTIRMAZ; inceleyip kendiniz koşarsınız"
+                            AutomationProperties.AutomationId="BtnTasarimScriptAc" />
+                    <Button Content="{Binding UygulaMetni}" Padding="16,4" Style="{StaticResource BirincilDugme}"
+                            Command="{Binding UygulaCommand}"
+                            Visibility="{Binding UygulaGorunur, Converter={StaticResource BoolGorunur}}"
+                            ToolTip="Script'i gösterip onay ister, sonra TEK işlemde uygular — bir adım düşerse hiçbiri kalmaz"
+                            AutomationProperties.AutomationId="BtnTasarimUygula" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="Veritabanı" VerticalAlignment="Center" Margin="0,0,6,0"
+                               Foreground="{DynamicResource SolukMetinFircasi}" />
+                    <TextBlock Text="{Binding Veritabani}" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,14,0"
+                               AutomationProperties.AutomationId="LblTasarimDb" />
+                    <TextBlock Text="Şema" VerticalAlignment="Center" Margin="0,0,6,0"
+                               Foreground="{DynamicResource SolukMetinFircasi}" />
+                    <TextBox x:Name="SemaKutusu" Text="{Binding Sema, UpdateSourceTrigger=PropertyChanged}" Width="110"
+                             Padding="4,3" Margin="0,0,14,0" VerticalContentAlignment="Center"
+                             AutomationProperties.AutomationId="TxtTasarimSema" />
+                    <TextBlock Text="Tablo" VerticalAlignment="Center" Margin="0,0,6,0"
+                               Foreground="{DynamicResource SolukMetinFircasi}" />
+                    <TextBox x:Name="AdKutusu" Text="{Binding TabloAdi, UpdateSourceTrigger=PropertyChanged}" Width="220"
+                             Padding="4,3" Margin="0,0,10,0" VerticalContentAlignment="Center"
+                             AutomationProperties.AutomationId="TxtTasarimTablo" />
+                    <Border Style="{StaticResource SonucRozeti}" Tag="ok" VerticalAlignment="Center"
+                            Visibility="{Binding SatirBilgisi, Converter={StaticResource MetinVarsaGorunur}}">
+                        <TextBlock Text="{Binding SatirBilgisi}" FontSize="11.5"
+                                   AutomationProperties.AutomationId="LblTasarimSatir" />
+                    </Border>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Alt durum satırı: yönlendirme · doğrulama hatası · uygulama sonucu -->
+        <Border DockPanel.Dock="Bottom" Background="{DynamicResource BilgiZeminFircasi}"
+                BorderBrush="{DynamicResource KenarFircasi}" BorderThickness="0,1,0,0" Padding="10,6">
+            <TextBlock Text="{Binding Durum}" TextWrapping="Wrap" FontSize="12.5"
+                       AutomationProperties.AutomationId="LblTasarimDurum">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="{DynamicResource BilgiMetinFircasi}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding HataVar}" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource TehlikeFircasi}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+        </Border>
+
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" MinHeight="120" />
+                <RowDefinition Height="5" />
+                <RowDefinition Height="230" MinHeight="80" />
+            </Grid.RowDefinitions>
+
+            <!-- Kolon ızgarası. Satır rengi DurumTuru'na göre (yeni/değişti/silinecek) — tema fırçalarıyla. -->
+            <DataGrid x:Name="KolonGrid" Grid.Row="0" ItemsSource="{Binding Satirlar}" AutoGenerateColumns="False"
+                      CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False" CanUserReorderColumns="False"
+                      HeadersVisibility="Column" SelectionMode="Single" BeginningEdit="KolonGrid_BeginningEdit"
+                      AutomationProperties.AutomationId="TasarimKolonGrid">
+                <DataGrid.RowStyle>
+                    <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding DurumTuru}" Value="yeni">
+                                <Setter Property="Background" Value="{DynamicResource FarkEklenenZeminFircasi}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding DurumTuru}" Value="degisti">
+                                <Setter Property="Background" Value="{DynamicResource UyariZeminFircasi}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding DurumTuru}" Value="sil">
+                                <Setter Property="Background" Value="{DynamicResource FarkSilinenZeminFircasi}" />
+                                <Setter Property="Foreground" Value="{DynamicResource SolukMetinFircasi}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </DataGrid.RowStyle>
+                <DataGrid.Columns>
+                    <DataGridTemplateColumn x:Name="DurumKolonu" Header="Durum" Width="150" IsReadOnly="True">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Durum}" FontSize="11.5" FontWeight="SemiBold" Margin="6,0"
+                                           VerticalAlignment="Center">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{DynamicResource UyariMetinFircasi}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding DurumTuru}" Value="yeni">
+                                                    <Setter Property="Foreground" Value="{DynamicResource BasariFircasi}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding DurumTuru}" Value="sil">
+                                                    <Setter Property="Foreground" Value="{DynamicResource TehlikeFircasi}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTextColumn Header="Kolon adı" Binding="{Binding Ad, UpdateSourceTrigger=PropertyChanged}" Width="210"
+                                        ElementStyle="{StaticResource HucreMetni}" />
+                    <DataGridTemplateColumn Header="Tip" Width="190">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <!-- Yazılabilir: listeden seç YA DA elle yaz (nvarchar(37) gibi). -->
+                                <ComboBox IsEditable="True" IsTextSearchEnabled="False" Margin="1" BorderThickness="0"
+                                          ItemsSource="{Binding TipOnerileri}"
+                                          Text="{Binding Tip, UpdateSourceTrigger=PropertyChanged}"
+                                          IsEnabled="{Binding Duzenlenebilir}" FontFamily="{StaticResource KodYazisi}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="NULL" Width="54">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <CheckBox Style="{StaticResource HucreKutusu}" IsEnabled="{Binding Duzenlenebilir}"
+                                          IsChecked="{Binding NullOlabilir, UpdateSourceTrigger=PropertyChanged}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="PK" Width="46">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <CheckBox Style="{StaticResource HucreKutusu}" IsEnabled="{Binding Duzenlenebilir}"
+                                          IsChecked="{Binding PkMi, UpdateSourceTrigger=PropertyChanged}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="IDENTITY" Width="76">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <CheckBox Style="{StaticResource HucreKutusu}" IsEnabled="{Binding IdentityDuzenlenebilir}"
+                                          IsChecked="{Binding IdentityMi, UpdateSourceTrigger=PropertyChanged}"
+                                          ToolTip="Var olan kolonda IDENTITY açılıp kapatılamaz (SQL Server izin vermez)" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn x:Name="BenzersizKolonu" Header="UNIQUE" Width="66">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <CheckBox Style="{StaticResource HucreKutusu}"
+                                          IsChecked="{Binding BenzersizMi, UpdateSourceTrigger=PropertyChanged}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTextColumn Header="Varsayılan" Binding="{Binding Varsayilan, UpdateSourceTrigger=PropertyChanged}" Width="150"
+                                        ElementStyle="{StaticResource HucreMetni}" />
+                    <DataGridTextColumn x:Name="KontrolKolonu" Header="CHECK ifadesi"
+                                        ElementStyle="{StaticResource HucreMetni}"
+                                        Binding="{Binding Kontrol, UpdateSourceTrigger=PropertyChanged}" Width="150" />
+                    <DataGridTextColumn x:Name="FkTabloKolonu" Header="FK → tablo"
+                                        ElementStyle="{StaticResource HucreMetni}"
+                                        Binding="{Binding FkTablo, UpdateSourceTrigger=PropertyChanged}" Width="130" />
+                    <DataGridTextColumn x:Name="FkKolonKolonu" Header="FK → kolon"
+                                        ElementStyle="{StaticResource HucreMetni}"
+                                        Binding="{Binding FkKolon, UpdateSourceTrigger=PropertyChanged}" Width="110" />
+                    <DataGridTemplateColumn Width="40" IsReadOnly="True">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <Button Content="{Binding SilGlifi}" Padding="6,0" Background="Transparent" BorderThickness="0"
+                                        Cursor="Hand" Click="SilGeriAl_Click"
+                                        ToolTip="✕ kolonu kaldırır (var olan kolon 'silinecek' olur) · ↺ geri alır" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <!-- Kalan genişliği boş kolon yutar: son gerçek kolon ekran boyunca uzamasın. -->
+                    <DataGridTemplateColumn Width="*" IsReadOnly="True" />
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <GridSplitter Grid.Row="1" HorizontalAlignment="Stretch" Background="{DynamicResource KenarFircasi}" />
+
+            <!-- Canlı script önizlemesi -->
+            <DockPanel Grid.Row="2">
+                <Border DockPanel.Dock="Top" Background="{DynamicResource PanelZeminFircasi}"
+                        BorderBrush="{DynamicResource KenarFircasi}" BorderThickness="0,0,0,1" Padding="10,5">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" FontSize="11.5"
+                                   Foreground="{DynamicResource SolukMetinFircasi}"
+                                   Text="sıra: yeniden adlandır → değiştir → ekle → sil (yıkıcılar en sonda)"
+                                   Visibility="{Binding YeniTabloMu, Converter={StaticResource TersBoolGorunurluk}}" />
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Üretilecek script" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <Border Style="{StaticResource SonucRozeti}" Tag="ok" VerticalAlignment="Center" Margin="10,0,0,0"
+                                    Visibility="{Binding Ozet, Converter={StaticResource MetinVarsaGorunur}}">
+                                <TextBlock Text="{Binding Ozet}" FontSize="11.5"
+                                           AutomationProperties.AutomationId="LblTasarimOzet" />
+                            </Border>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <avalon:TextEditor x:Name="ScriptEditoru" IsReadOnly="True" ShowLineNumbers="True"
+                                   FontFamily="Cascadia Mono, Consolas" FontSize="12.5" Padding="6"
+                                   Background="{DynamicResource EditorZeminFircasi}"
+                                   Foreground="{DynamicResource EditorMetinFircasi}"
+                                   LineNumbersForeground="{DynamicResource SolukMetinFircasi}"
+                                   HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                                   AutomationProperties.AutomationId="EdTasarimScript" />
+            </DockPanel>
+        </Grid>
+    </DockPanel>
+</Window>

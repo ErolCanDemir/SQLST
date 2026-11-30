@@ -525,6 +525,18 @@
                                     </MultiBinding>
                                 </MenuItem.Visibility>
                             </MenuItem>
+                            <!-- 🛠 Tablo Tasarımı (v23-S36): kolon ekle / sil / yeniden adlandır / tip-NULL-PK-varsayılan —
+                                 fark canlı ALTER script'i olur. S1 yalnız SQL Server (üst veri sorgusu yalnız orada). -->
+                            <MenuItem Header="🛠 Tasarla (kolon ekle / sil / değiştir)" Click="TabloTasarla_Click"
+                                      ToolTip="Tabloyu kolonlarıyla tasarım sekmesinde açar — değişiklikler ALTER script'ine dönüşür; onaysız hiçbir şey çalışmaz"
+                                      AutomationProperties.AutomationId="MenuTabloTasarla">
+                                <MenuItem.Visibility>
+                                    <MultiBinding Converter="{StaticResource TurVeMotor}" ConverterParameter="Tablo">
+                                        <Binding Path="Tur" />
+                                        <Binding Path="PlacementTarget.Tag.MotorMssqlMu" RelativeSource="{RelativeSource AncestorType=ContextMenu}" />
+                                    </MultiBinding>
+                                </MenuItem.Visibility>
+                            </MenuItem>
 
                             <!-- Aşağıdakiler T-SQL script üretir → yalnız SQL Server'da görünür (V3 denetimi).
                                  Diğer motorlarda ya söz dizimi hatası verirlerdi ya da (ALTER) sessizce
@@ -676,6 +688,10 @@
                                              v1 SQL Server'a özgü (tanımlar T-SQL) — diğer motorlarda gizli.
                                              v22-S1 (m.5): görünürlük Tag ile KODDA kurulur — ContextMenu popup
                                              ağacından "AncestorType=Window" bağlaması Window'u bulamıyordu. -->
+                                        <!-- ➕ v23-S36: yeni tablo — "Tablolar" grubundaki girişin görünür ikizi (kullanıcı 30 Kas 2026). -->
+                                        <MenuItem Header="➕ Tablo oluştur…" Click="VeritabaniTabloOlustur_Click" Tag="M:Sql"
+                                                  ToolTip="🛠 Tablo Tasarımı sekmesini boş açar — kolonları girin, CREATE TABLE altta oluşur"
+                                                  AutomationProperties.AutomationId="MenuDbTabloOlustur" />
                                         <MenuItem Header="📤 Şemayı başka bağlantıya kopyala…" Click="SemaKopyala_Click"
                                                   Tag="M:Mssql"
                                                   AutomationProperties.AutomationId="MenuSemaKopyala" />
@@ -710,12 +726,12 @@
                                        Background="Transparent"
                                        ContextMenuOpening="TabloGrubuMenu_Acilyor"
                                        Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=TreeView}}">
-                                <!-- Yalnız "Tablolar" grubunda + MSSQL'de anlamlı; ContextMenuOpening diğer
-                                     gruplarda/motorlarda menüyü iptal eder (boş menü çıkmasın). -->
+                                <!-- Yalnız "Tablolar" grubunda ve SQL ailesinde (MSSQL/PG/MySQL/Oracle) anlamlı;
+                                     ContextMenuOpening diğer gruplarda ve MongoDB'de menüyü iptal eder (boş menü çıkmasın). -->
                                 <TextBlock.ContextMenu>
                                     <ContextMenu>
                                         <MenuItem Header="➕ Tablo oluştur…" Click="TabloOlustur_Click"
-                                                  ToolTip="Yeni tablo sihirbazı — kolonları girin, CREATE TABLE üretilip sekmede açılır (SQL Server)"
+                                                  ToolTip="🛠 Tablo Tasarımı sekmesini boş açar — kolonları girin, CREATE TABLE altta oluşur"
                                                   AutomationProperties.AutomationId="MenuTabloOlustur" />
                                     </ContextMenu>
                                 </TextBlock.ContextMenu>

@@ -2619,6 +2619,22 @@ public partial class MainViewModel : ObservableObject
         await YenileAsync();
     }
 
+    /// <summary>
+    /// TEK veritabanının şema önbelleğini ve (yüklüyse) ağaç düğümünü tazeler — tüm ağacı sıfırlayan
+    /// <see cref="YenileAsync"/>'in hafif hali (v23-S36: tasarım ekranı DDL uyguladıktan sonra; ağaç açılımı bozulmaz).
+    /// </summary>
+    public async Task VeritabaniYenileAsync(string veritabani)
+    {
+        _onbellekler.Remove(veritabani);
+        OnbellekTemizlendi?.Invoke(); // lookup sözlükleri de bayatlar
+        if (_tumDugumler.FirstOrDefault(v => v.Ad.Equals(veritabani, StringComparison.OrdinalIgnoreCase))
+            is { Yuklendi: true } dugum)
+        {
+            dugum.Yuklendi = false;
+            await VeritabaniYukleAsync(dugum);
+        }
+    }
+
     /// <summary>Veritabanı listesini tazeler; profilin veritabanını otomatik açar (FG-2.4: yenile = önbelleği tazele).</summary>
     public async Task YenileAsync()
     {

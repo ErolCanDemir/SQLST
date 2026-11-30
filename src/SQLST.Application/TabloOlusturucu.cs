@@ -107,6 +107,22 @@ public static class TabloOlusturucu
         return string.Join("\n", ifadeler);
     }
 
+    /// <summary>
+    /// Tek kolon için <c>ALTER TABLE … ADD</c> (v23-S36 Tablo Tasarımı). <see cref="Uret"/>'in Ekle kipinden farkı:
+    /// IDENTITY'ye izin verir (SQL Server var olan tabloya identity kolon ekleyebilir) ve PK'yı YOK SAYAR — PK'yı
+    /// çağıran ayrı bir ADD CONSTRAINT ile kurar. Motor söz dizimi <see cref="AlterUret"/> ile aynıdır.
+    /// </summary>
+    internal static string KolonEkleSql(YeniKolon kolon, ILehce lehce, string tam)
+    {
+        string tanim = KolonSatiri(kolon, lehce), son = lehce.IfadeSonu;
+        return lehce.MotorId switch
+        {
+            "mssql" => $"ALTER TABLE {tam} ADD {tanim}{son}",
+            "oracle" => $"ALTER TABLE {tam} ADD ({tanim}){son}",
+            _ => $"ALTER TABLE {tam} ADD COLUMN {tanim}{son}",
+        };
+    }
+
     /// <summary>Tablo düzeyi kısıt tanımları: PK (bileşik) · UNIQUE · CHECK · FK (kolon başına).
     /// Hepsi <c>CONSTRAINT ad …</c> biçiminde; CREATE'te parantez içine, ALTER'da ADD ile kullanılır.</summary>
     private static IEnumerable<string> Kisitlar(YeniTablo tablo, ILehce lehce)

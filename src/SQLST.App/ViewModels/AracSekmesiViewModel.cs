@@ -60,7 +60,8 @@ public sealed partial class AracSekmesiViewModel : ObservableObject, ISekme
         Icerik = icerik;
     }
 
-    public string Baslik { get; }
+    /// <summary>Sekme başlığı. Yazılabilir: içerik kimlik değiştirebilir (🛠 Yeni tablo → 🛠 dbo.X — v23-S36).</summary>
+    [ObservableProperty] private string _baslik = "";
 
     /// <summary>Sekme gövdesi — DataTemplate ContentPresenter ile basar.</summary>
     public object Icerik { get; }

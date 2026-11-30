@@ -187,6 +187,16 @@ public interface ILehce
     string DuzenlemeMetaSorgusu(SemaNesnesi tablo);
 
     /// <summary>
+    /// 🛠 Tablo Tasarımı (v23-S36) kolon üst verisi sorgusu. Kanonik sonuç (kolon başına bir satır, tablo sırasıyla):
+    /// ad, sysTip, uzunluk, kesinlik, ölçek, null-olabilir truthy, identity truthy, computed truthy, rowversion 0/1,
+    /// PK anahtar sırası (0 = PK değil — GERÇEK birincil anahtar; edit modunun "satır kimliği" seçimi değil),
+    /// varsayılan kısıt adı, varsayılan tanımı, PK kısıt adı, PK nonclustered 0/1, yaklaşık satır sayısı.
+    /// <b>Varsayılan null</b> = bu motorda tasarım ekranı henüz yok ve arayüz gizler (çoklu-motor kuralı). DEFAULT
+    /// interface üyesidir — yalnız ILehce referansından çağrılır.
+    /// </summary>
+    string? TasarimMetaSorgusu(SemaNesnesi tablo) => null;
+
+    /// <summary>
     /// Edit modu bu motorda kullanılabilir mi (V4-S1). Arayüz kapıları bunu okur —
     /// "yarım özellik yok" ilkesi: desteklemiyorsa menü öğesi hiç görünmez.
     /// </summary>

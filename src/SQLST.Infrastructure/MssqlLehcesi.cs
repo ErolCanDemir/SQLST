@@ -165,6 +165,38 @@ public sealed class MssqlLehcesi : ILehce
         return $"SELECT OBJECT_DEFINITION(OBJECT_ID(N'{literal}')) AS tanim;";
     }
 
+    /// <summary>
+    /// 🛠 Tablo Tasarımı üst verisi (v23-S36): kolonlar + GERÇEK PK (anahtar sırası, kısıt adı, kümelenmiş mi) +
+    /// varsayılan kısıtları (ad + tanım — SQL Server'da ayrı nesnedir, düşürmek için adı gerekir) + yaklaşık satır sayısı
+    /// (sys.partitions; COUNT değil — milyonluk tabloda tarama yaptırmaz).
+    /// </summary>
+    public string? TasarimMetaSorgusu(SemaNesnesi tablo)
+    {
+        string literal = tablo.TamAdKoseli.Replace("'", "''");
+        return $"""
+            SELECT c.name, t.name AS tip, c.max_length, c.precision, c.scale,
+                   c.is_nullable, c.is_identity, c.is_computed,
+                   CASE WHEN t.name IN ('timestamp','rowversion') THEN 1 ELSE 0 END AS rv,
+                   ISNULL(ic.key_ordinal, 0) AS pk_sira,
+                   dc.name AS df_ad, dc.definition AS df_tanim,
+                   kc.name AS pk_ad,
+                   CASE WHEN pi.[type] = 2 THEN 1 ELSE 0 END AS pk_nonclustered,
+                   (SELECT SUM(p.rows) FROM sys.partitions p
+                    WHERE p.object_id = c.object_id AND p.index_id IN (0, 1)) AS satir
+            FROM sys.columns c
+            JOIN sys.types t ON t.user_type_id = c.user_type_id
+            LEFT JOIN sys.default_constraints dc
+                   ON dc.parent_object_id = c.object_id AND dc.parent_column_id = c.column_id
+            LEFT JOIN sys.key_constraints kc ON kc.parent_object_id = c.object_id AND kc.[type] = 'PK'
+            LEFT JOIN sys.indexes pi ON pi.object_id = c.object_id AND pi.index_id = kc.unique_index_id
+            LEFT JOIN sys.index_columns ic
+                   ON ic.object_id = c.object_id AND ic.index_id = kc.unique_index_id
+                  AND ic.column_id = c.column_id AND ic.key_ordinal > 0
+            WHERE c.object_id = OBJECT_ID(N'{literal}')
+            ORDER BY c.column_id;
+            """;
+    }
+
     public string DuzenlemeMetaSorgusu(SemaNesnesi tablo)
     {
         string literal = tablo.TamAdKoseli.Replace("'", "''");

@@ -1,6 +1,6 @@
 # SQLST
 
-### ⬇ [Download SQLST 0.34.0 for Windows (installer, .exe)](https://github.com/ErolCanDemir/SQLST/releases/download/v0.34.0/SQLST-Kurulum-0.34.0.exe) · [User guide (PDF)](https://github.com/ErolCanDemir/SQLST/releases/download/v0.34.0/SQLST-Kullanim-Kilavuzu-0.34.0.pdf) · [All releases](https://github.com/ErolCanDemir/SQLST/releases)
+### ⬇ [Download SQLST 0.35.0 for Windows (installer, .exe)](https://github.com/ErolCanDemir/SQLST/releases/download/v0.35.0/SQLST-Kurulum-0.35.0.exe) · [User guide (PDF)](https://github.com/ErolCanDemir/SQLST/releases/download/v0.35.0/SQLST-Kullanim-Kilavuzu-0.35.0.pdf) · [All releases](https://github.com/ErolCanDemir/SQLST/releases)
 
 **SQLST** is a lightweight, fast and safety-first database query and management tool for Windows that works with
 **SQL Server, PostgreSQL, MySQL/MariaDB, Oracle and MongoDB** from a single interface. It is built for the
@@ -11,7 +11,8 @@ JSON — while adding guard rails and power tools of its own: a **Safe Write** m
 inside a transaction so you can preview the effect before committing, raw values shown exactly as the database
 stores them, a live **SQL Profiler** on Extended Events with query-signature grouping and a visual deadlock graph,
 a **Full-Text Search** assistant and index wizard, a **Record Map** that walks foreign keys from any row to all of
-its related records, schema and data comparison with sync scripts, a visual query designer, a LINQ ⇄ SQL
+its related records, schema and data comparison with sync scripts, a **Table Designer** that turns column edits into
+a reviewed ALTER script applied in one transaction, a visual query designer, a LINQ ⇄ SQL
 translator, log-table analysis, built-in REST and SOAP clients, and an optional local AI assistant that runs fully
 offline so your data never leaves the machine.
 
@@ -25,7 +26,7 @@ Get the latest installer from **[Releases](https://github.com/ErolCanDemir/SQLST
 
 ### 🏠 With the local AI assistant
 
-Prefer **[SQLST-AI-Kurulum-0.34.0.exe](https://github.com/ErolCanDemir/SQLST/releases/download/v0.34.0/SQLST-AI-Kurulum-0.34.0.exe)**
+Prefer **[SQLST-AI-Kurulum-0.35.0.exe](https://github.com/ErolCanDemir/SQLST/releases/download/v0.35.0/SQLST-AI-Kurulum-0.35.0.exe)**
 (~1.6 GB) if you also want the offline AI assistant. It installs SQLST together with [Ollama](https://ollama.com) and,
 during setup, downloads the **Qwen2.5-Coder 7B** model (~4.7 GB, Apache-2.0) from the official Ollama library — so an
 internet connection is needed once. After that the assistant runs fully on your machine; no API key, nothing leaves

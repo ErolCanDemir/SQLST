@@ -140,6 +140,8 @@ public partial class App : System.Windows.Application
                 // Mongo ailesi icin ayri motor (S5 — koleksiyon→koleksiyon arsivleme)
                 services.AddSingleton<AktarimServisi>();
                 services.AddSingleton<MongoAktarimServisi>();
+                // 🛠 Tablo Tasarimi (v23-S36): ALTER/CREATE ifadelerini tek islemde uygular
+                services.AddSingleton<DdlYurutucu>();
                 // 📤 Şema Kopyalama (2026-07-31): kaynak DB şemasını başka bağlantıya kurar (yalnız şema)
                 services.AddSingleton<SemaKopyalamaServisi>();
                 // 📥 Excel/TXT Import (v13): dosyadan tabloya, kulturlu tip donusumuyle

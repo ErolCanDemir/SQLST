@@ -358,20 +358,8 @@ public static class SemaEsitleyici
                         kolonListe.Add(solKolon);
                         break;
                     }
-                    string kq = lehce.TirnaklaTanimlayici(kolonAd);
-                    string nul = solKolon.NullOlabilir ? "NULL" : "NOT NULL";
-                    kurucular.Add(lehce.MotorId switch
-                    {
-                        "mssql" => $"ALTER TABLE {tam} ALTER COLUMN {kq} {solKolon.Tip} {nul}{son}",
-                        "postgres" => $"ALTER TABLE {tam} ALTER COLUMN {kq} TYPE {solKolon.Tip}{son}\n"
-                            + $"ALTER TABLE {tam} ALTER COLUMN {kq} "
-                            + $"{(solKolon.NullOlabilir ? "DROP NOT NULL" : "SET NOT NULL")}{son}",
-                        "mysql" => $"ALTER TABLE {tam} MODIFY {kq} {solKolon.Tip} {nul}{son}",
-                        // Oracle: zaten aynı NULL kısıtını yeniden atamak ORA-01442/01451 verir —
-                        // script yorumu kullanıcıyı uyarır (satırı gerekirse budar).
-                        _ => $"ALTER TABLE {tam} MODIFY ({kq} {solKolon.Tip} {nul}){son} "
-                            + "-- NULL kısıtı zaten aynıysa bu bölümü satırdan silin (ORA-01442/01451)",
-                    });
+                    // Kalıp Tablo Tasarımı (v23-S36) ile ORTAK — tek yerde durur.
+                    kurucular.Add(TabloTasarimi.KolonDegistirSql(lehce, tam, kolonAd, solKolon.Tip, solKolon.NullOlabilir));
                     break;
                 }
 

@@ -31,6 +31,7 @@ public partial class MainWindow : Window // partial: GeneratedRegex
     private readonly ISchemaService _semaServisi;
     private readonly ILehceSaglayici _lehceSaglayici;
     private readonly Infrastructure.AktarimServisi _aktarimServisi;
+    private readonly Infrastructure.DdlYurutucu _ddlYurutucu; // 🛠 tablo tasarımı (v23-S36)
     private readonly Infrastructure.MongoAktarimServisi _mongoAktarimServisi;
     private readonly Infrastructure.DosyaAktarimServisi _dosyaAktarimServisi;
     private readonly Infrastructure.SoapIstemcisi _soapIstemcisi;
@@ -52,9 +53,11 @@ public partial class MainWindow : Window // partial: GeneratedRegex
         Infrastructure.RestIstemcisi restIstemcisi,
         IRestDeposu restDeposu,
         IGeriAlDeposu geriAlDeposu,
-        SQLST.Application.SemaKopyalamaServisi semaKopyalama)
+        SQLST.Application.SemaKopyalamaServisi semaKopyalama,
+        Infrastructure.DdlYurutucu ddlYurutucu)
     {
         _semaKopyalama = semaKopyalama;
+        _ddlYurutucu = ddlYurutucu;
         _profilDeposu = profilDeposu;
         _semaServisi = semaServisi;
         _lehceSaglayici = lehceSaglayici;
@@ -861,11 +864,61 @@ public partial class MainWindow : Window // partial: GeneratedRegex
         string db = ornek?.Veritabani ?? _vm.VarsayilanVeritabani ?? "";
         // Varsayılan şema: gruptaki bir tablodan (en doğru); yoksa MSSQL'de dbo, diğerlerinde boş.
         string sema = ornek?.Sema ?? (lehce.MotorId == "mssql" ? "dbo" : "");
-        var pencere = new Views.TabloOlusturPenceresi(lehce, sema, (baslik, sql) => _vm.SekmeAc(baslik, sql, db))
+        // v23-S36: eski sihirbaz penceresi yerine 🛠 Tablo Tasarımı sekmesi BOŞ açılır (yeni tablo kipi). SQL ailesinin
+        // dördünde de açılır (sihirbaz gibi); SQL Server dışında yalnız script üretir — "Oluştur" düğmesi görünmez.
+        TasarimSekmesiAc(db, sema, tablo: null);
+    }
+
+    /// <summary>Veritabanı düğümü sağ tık → "➕ Tablo oluştur…" (v23-S36 — kullanıcı 30 Kas 2026: "db'ye sağ tıklayınca
+    /// da olsun"): "Tablolar" grubundaki girişin daha görünür ikizi; aynı tasarım sekmesini boş açar.</summary>
+    private void VeritabaniTabloOlustur_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is ViewModels.GezginVeritabani dugum && _vm.AktifLehce is { } lehce)
+            TasarimSekmesiAc(dugum.Ad, lehce.MotorId switch { "mssql" => "dbo", "postgres" => "public", _ => "" }, tablo: null);
+    }
+
+    /// <summary>Tablo düğümü sağ tık → "🛠 Tasarla": tablo kolonlarıyla tasarım sekmesinde açılır.</summary>
+    private void TabloTasarla_Click(object sender, RoutedEventArgs e)
+    {
+        if (MenuNesnesi(sender) is { Tur: SemaNesneTuru.Tablo } nesne)
+            TasarimSekmesiAc(nesne.Veritabani, nesne.Sema, nesne.Ad);
+    }
+
+    /// <summary>
+    /// 🛠 Tablo Tasarımı sekmesi (v23-S36 — kullanıcı 30 Kas 2026: "tabloyu design ile açıp kolon ekleme, kaldırma, tipini
+    /// değiştirme… design ile tablo oluşturma/düzenleme"). <paramref name="tablo"/> null = yeni tablo. Aynı tablo ikinci
+    /// kez istenirse açık sekmesine geçilir (başlık veritabanı adını taşımadığından eşleşme görünüm modelinden yapılır).
+    /// </summary>
+    internal void TasarimSekmesiAc(string veritabani, string sema, string? tablo)
+    {
+        if (_vm.AktifProfil is not { } profil || _vm.AktifLehce is not { } lehce)
+            return;
+
+        if (tablo is not null && _vm.Sekmeler.OfType<AracSekmesiViewModel>().FirstOrDefault(a =>
+                a.Icerik is FrameworkElement { DataContext: TabloTasarimViewModel { YeniTabloMu: false } t }
+                && t.Veritabani.Equals(veritabani, StringComparison.OrdinalIgnoreCase)
+                && t.Sema.Equals(sema, StringComparison.OrdinalIgnoreCase)
+                && t.TabloAdi.Equals(tablo, StringComparison.OrdinalIgnoreCase)) is { } acik)
         {
-            Owner = this,
-        };
-        pencere.ShowDialog();
+            _vm.SeciliSekme = acik;
+            return;
+        }
+
+        var kopruler = new TabloTasarimKopruleri(
+            TekSet: sql => _vm.TekSetSorguAsync(sql, veritabani, satirSiniri: 5000),
+            // Task.Run: bağlantı açılışı/uzun ALTER arayüzü dondurmasın (aktarım pencereleriyle aynı desen).
+            Uygula: ifadeler => Task.Run(() =>
+                _ddlYurutucu.TekIslemdeUygulaAsync(profil, veritabani, ifadeler, CancellationToken.None)),
+            SekmeyeAc: (baslik, sql) => _vm.SekmeAc(baslik, sql, veritabani),
+            OnayIste: onay => new DdlOnayPenceresi(onay.Script, onay.Baslik, onay.Mesaj, onay.OnayMetni, onay.Tehlikeli)
+                { Owner = this }.ShowDialog() == true,
+            SemaYenile: () => _vm.VeritabaniYenileAsync(veritabani),
+            SaltOkunur: profil.SaltOkunur);
+        var tasarim = new TabloTasarimViewModel(lehce, veritabani, sema, tablo, kopruler);
+        var sekme = new AracSekmesiViewModel(tasarim.Baslik, new Views.TabloTasarimPenceresi(tasarim));
+        tasarim.BaslikDegisti += baslik => sekme.Baslik = baslik;
+        _vm.Sekmeler.Add(sekme);
+        _vm.SeciliSekme = sekme;
     }
 
     /// <summary>Mongo find yardımcısını açar (v8): alanlardan find JSON üretip yeni sekmede açar.
@@ -2956,6 +3009,7 @@ public partial class MainWindow : Window // partial: GeneratedRegex
         "M:Mssql" => Gorunurluk(_vm.MotorMssqlMu),
         "M:MssqlYazma" => Gorunurluk(_vm.MotorMssqlMu && _vm.AktifProfil?.SaltOkunur != true), // v23-S26 K5
         "M:Script" => Gorunurluk(_vm.MotorScriptDestekli),
+        "M:Sql" => Gorunurluk(_vm.AktifLehce is not null), // SQL ailesinin dördü (Mongo hariç) — v23-S36 tablo oluştur
         _ => mevcut,
     };
 

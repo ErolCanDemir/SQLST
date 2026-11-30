@@ -64,6 +64,7 @@ public class MenuMotorSuzgeciTests
         Assert.Contains("Click=\"InListeKopyala_Click\" Tag=\"M:Mssql\"", xaml);
         Assert.Contains("Click=\"KayitHaritasi_Click\" Tag=\"M:Script\"", xaml);
         Assert.Contains("Click=\"KayitHaritasiDelete_Click\" Tag=\"M:Script\"", xaml);
+        Assert.Contains("Click=\"VeritabaniTabloOlustur_Click\" Tag=\"M:Sql\"", xaml); // v23-S36: SQL ailesi (Mongo hariç)
         Assert.Contains("Tag=\"M:Mssql\"", xaml); // ağaçtaki 📤 Şemayı kopyala (aynı tuzak)
 
         // Ve her M: etiketli öğe bir açılış işleyicisi olan menüde olmalı: grid menüsü
