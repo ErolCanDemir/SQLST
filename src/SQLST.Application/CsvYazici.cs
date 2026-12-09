@@ -47,6 +47,44 @@ public static class CsvYazici
         return yazilan;
     }
 
+    /// <summary>
+    /// GRID'DEKİ satırları olduğu gibi dosyaya yazar (v23-S37 — kullanıcı 8 Ara 2026: <i>"tümünü dışa aktarda
+    /// veri boş geliyor; sorguyu tekrar çalıştırmadan direkt grid'deki veriyi alması gerekiyor"</i>). Sorgu
+    /// YENİDEN ÇALIŞTIRILMAZ: çağıran satırları görünüm sırasıyla verir, biz satır satır yazarız — tüm metni
+    /// bellekte kurmadan (<see cref="Metin"/> milyonluk grid'de yüzlerce MB'lık tek dize kurardı).
+    /// Hücre biçimi <see cref="Metin"/> ile AYNI (kolonun SQL tipiyle ham; NULL boş). Senkron — arka planda çağrılır.
+    /// </summary>
+    public static long SatirlariDosyayaYaz(
+        IReadOnlyList<DataColumn> kolonlar, IReadOnlyList<DataRow> satirlar, string dosyaYolu,
+        char ayirici = ';', IProgress<long>? ilerleme = null, CancellationToken ct = default)
+    {
+        using var akis = new StreamWriter(
+            dosyaYolu, append: false,
+            new UTF8Encoding(encoderShouldEmitUTF8Identifier: true), bufferSize: 1 << 16);
+
+        akis.WriteLine(string.Join(ayirici, kolonlar.Select(k => Kacir(k.ColumnName, ayirici))));
+
+        long sayi = 0;
+        foreach (DataRow satir in satirlar)
+        {
+            if ((sayi & 4095) == 0)
+                ct.ThrowIfCancellationRequested();
+            for (int k = 0; k < kolonlar.Count; k++)
+            {
+                if (k > 0)
+                    akis.Write(ayirici);
+                if (satir[kolonlar[k]] is not DBNull)
+                    akis.Write(Kacir(HamDeger.Metin(satir, kolonlar[k]), ayirici));
+            }
+            akis.WriteLine();
+            if (++sayi % 10_000 == 0)
+                ilerleme?.Report(sayi);
+        }
+
+        ilerleme?.Report(sayi);
+        return sayi;
+    }
+
     public static string Metin(DataTable tablo, char ayirici = ';')
     {
         // Türkçe bölgesel ayarda Excel CSV ayracı ';' bekler; varsayılan bilinçli ';'

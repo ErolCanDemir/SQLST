@@ -3626,67 +3626,201 @@ public partial class MainWindow : Window // partial: GeneratedRegex
     /// </summary>
     private void Grid_Kopyala(object sender, ExecutedRoutedEventArgs e)
     {
-        var grid = (DataGrid)sender;
         e.Handled = true;
-        if (BuyukKolonSeciminiKopyala(grid))
-            return;
-        List<DataGridCellInfo> gecerli = [.. grid.SelectedCells.Where(c => c.IsValid && c.Item is DataRowView)];
-        if (gecerli.Count == 0)
-            return;
-
-        string DegerMetni(DataGridCellInfo c)
-        {
-            string kolonAdi = c.Column.SortMemberPath is { Length: > 0 } yol
-                ? KolonAdiCoz(yol)
-                : c.Column.Header?.ToString() ?? "";
-            DataRow satir = ((DataRowView)c.Item).Row;
-            return HamDeger.Metin(satir, satir.Table.Columns[kolonAdi]!); // v23-S13: SQL tipiyle ham
-        }
-
-        string metin = gecerli.Count == 1
-            ? DegerMetni(gecerli[0])
-            : string.Join("\r\n", gecerli
-                .GroupBy(c => c.Item) // ilk görülme sırası (sürükleme seçimi grid sırasıyla gelir)
-                .Select(satir => string.Join('\t', satir
-                    .OrderBy(c => c.Column.DisplayIndex)
-                    .Select(DegerMetni))));
-        // Pano paylaşımlı kaynaktır — başka süreç tutuyorsa CLIPBRD_E_CANT_OPEN gelir (RDP/pano
-        // yöneticisi; süit koşusunda da ölçüldü). WinForms'un yerleşik yeniden denemesi gibi
-        // kısa aralıkla 3 deneme; yine olmazsa durum çubuğuna dürüst mesaj.
-        for (int deneme = 1; ; deneme++)
-        {
-            try
-            {
-                Clipboard.SetText(metin);
-                return;
-            }
-            catch (System.Runtime.InteropServices.COMException ex)
-            {
-                if (deneme >= 3)
-                {
-                    _vm.Durum = $"Kopyalanamadı (pano meşgul): {ex.Message}";
-                    return;
-                }
-                System.Threading.Thread.Sleep(40);
-            }
-        }
+        SecimiKopyala((DataGrid)sender);
     }
 
-    private void KopyalaBaslikli_Click(object sender, RoutedEventArgs e)
-        => PanoyaKopyala(sender, basliklarla: true);
-
-    private void KopyalaBassiz_Click(object sender, RoutedEventArgs e)
-        => PanoyaKopyala(sender, basliklarla: false);
-
-    /// <summary>Seçili satırları (seçim yoksa tümünü) sekmeli metin olarak panoya alır (FG-4.2).</summary>
-    private static void PanoyaKopyala(object sender, bool basliklarla)
+    /// <summary>
+    /// Ctrl+C ve sağ tık "⧉ Kopyala": TEK hücre = ham değer, satır sonu EKLENMEDEN (v23-S8 sözleşmesi);
+    /// çoklu seçim / kolon seçimi = tablo (<see cref="TabloyuKopyalaAsync"/>, başlıksız).
+    /// </summary>
+    private async void SecimiKopyala(DataGrid grid)
     {
-        var dugme = (FrameworkElement)sender;
-        if (dugme.DataContext is not SonucSetiGorunumu set)
+        if (grid.DataContext is not SonucSetiGorunumu set)
             return;
 
-        List<DataRow>? secili = dugme.Tag is DataGrid grid ? SeciliSatirlar(grid) : null;
-        Clipboard.SetText(SonucBicimleyici.PanoMetni(set.Tablo, secili, basliklarla));
+        bool buyukKolon = grid.SelectedCells.Count == 0 && _buyukKolonSecimi.TryGetValue(grid, out _);
+        if (!buyukKolon)
+        {
+            List<DataGridCellInfo> gecerli = [.. grid.SelectedCells.Where(c => c.IsValid && c.Item is DataRowView)];
+            if (gecerli.Count == 0)
+                return;
+            if (gecerli.Count == 1)
+            {
+                DataRow satir = ((DataRowView)gecerli[0].Item).Row;
+                if (TabloKolonu(set.Tablo, gecerli[0].Column) is not { } kolon)
+                    return;
+                // Tek hücrede HTML tablo konmaz: değer bir hücreye/WHERE koşuluna çıplak yapışmalı.
+                bool tamam = PanoYazici.Yaz(HamDeger.Metin(satir, kolon), null, out string? hata); // v23-S13: SQL tipiyle ham
+                _vm.Durum = tamam ? $"Panoya kopyalandı: {kolon.ColumnName} hücresi." : PanoHataMetni(hata);
+                return;
+            }
+        }
+
+        await TabloyuKopyalaAsync(grid, set, basliklarla: false, tekHucreTumu: false, sondaSatirSonu: false);
+    }
+
+    private async void KopyalaBaslikli_Click(object sender, RoutedEventArgs e)
+        => await DugmedenKopyalaAsync(sender, basliklarla: true);
+
+    private async void KopyalaBassiz_Click(object sender, RoutedEventArgs e)
+        => await DugmedenKopyalaAsync(sender, basliklarla: false);
+
+    /// <summary>
+    /// Araç çubuğu düğmeleri: birden çok hücre seçiliyse TAM O SEÇİM, değilse TÜM sonuç (FG-4.2).
+    /// Tek seçili hücre "seçim" sayılmaz — grid'e bir kez tıklamak zaten bir hücre seçer; eskiden bu,
+    /// düğmenin tüm sonuç yerine yalnız o satırı kopyalamasına yol açıyordu (v23-S37).
+    /// </summary>
+    private Task DugmedenKopyalaAsync(object sender, bool basliklarla)
+    {
+        var dugme = (FrameworkElement)sender;
+        return dugme.DataContext is SonucSetiGorunumu set
+            ? TabloyuKopyalaAsync(dugme.Tag as DataGrid, set, basliklarla, tekHucreTumu: true, sondaSatirSonu: true)
+            : Task.CompletedTask;
+    }
+
+    /// <summary>Sağ tık "⧉ Kopyala" — Ctrl+C ile aynı.</summary>
+    private void MenuKopyala_Click(object sender, RoutedEventArgs e)
+    {
+        if (MenuGrid(sender) is { } grid)
+            SecimiKopyala(grid);
+    }
+
+    /// <summary>Sağ tık "⧉ Başlıklı kopyala": seçili hücreler kolon başlıklarıyla (tek hücre dahil — SSMS gibi).</summary>
+    private async void MenuBaslikliKopyala_Click(object sender, RoutedEventArgs e)
+    {
+        if (MenuGrid(sender) is { DataContext: SonucSetiGorunumu set } grid)
+            await TabloyuKopyalaAsync(grid, set, basliklarla: true, tekHucreTumu: false, sondaSatirSonu: true);
+    }
+
+    /// <summary>Bu hücre sayısına kadar panoya düz metinle birlikte HTML tablo da konur.</summary>
+    public static int PanoHtmlTavani { get; set; } = 500_000;
+
+    /// <summary>Bu hücre sayısının üstü panoya ALINMAZ (yüzlerce MB'lık dize — donma/bellek); dosyaya aktarma önerilir.</summary>
+    public static int PanoMetinTavani { get; set; } = 5_000_000;
+
+    /// <summary>Panoya gidecek tablo: satırlar, kolonlar (seçimde ekrandaki sırada; tüm sonuçta sorgunun
+    /// döndürdüğü sırada) ve dikdörtgen olmayan seçimde hangi hücrelerin dahil olduğu.</summary>
+    private sealed record PanoSecimi(
+        IReadOnlyList<DataRow> Satirlar, IReadOnlyList<DataColumn> Kolonlar,
+        Func<DataRow, DataColumn, bool>? Dahil, bool Tumu);
+
+    /// <summary>
+    /// Sonuç tablosunu panoya İKİ biçimde koyar (v23-S37): düz metin (sekmeli, ham) + HTML tablo. Excel,
+    /// Word, Outlook, Teams HTML'i alır — uzun ya da çok satırlı değer kendi hücresinde kalır, komşu
+    /// kolona/satıra taşmaz. Ne kopyalandığı durum çubuğuna yazılır; pano meşgulse o da söylenir.
+    /// </summary>
+    private async Task TabloyuKopyalaAsync(
+        DataGrid? grid, SonucSetiGorunumu set, bool basliklarla, bool tekHucreTumu, bool sondaSatirSonu)
+    {
+        PanoSecimi secim = SecimiCoz(grid, set, tekHucreTumu);
+        if (secim.Kolonlar.Count == 0)
+            return;
+
+        long hucre = (long)secim.Satirlar.Count * secim.Kolonlar.Count;
+        if (hucre > PanoMetinTavani)
+        {
+            _vm.Durum = $"Kopyalanmadı: {hucre:N0} hücre panoya alınamayacak kadar büyük — ↓ CSV / ↓ Excel ile dosyaya aktarın.";
+            return;
+        }
+
+        bool htmlli = hucre <= PanoHtmlTavani;
+        (string Metin, string? Html) Kur() =>
+        (
+            PanoTablosu.Metin(secim.Kolonlar, secim.Satirlar, basliklarla, secim.Dahil, sondaSatirSonu),
+            htmlli ? PanoTablosu.CfHtml(PanoTablosu.Html(secim.Kolonlar, secim.Satirlar, basliklarla, secim.Dahil)) : null
+        );
+
+        (string metin, string? html) icerik;
+        if (hucre <= 50_000)
+        {
+            icerik = Kur();
+        }
+        else
+        {
+            // Büyük kopyada metin kurulumu arayüzü dondurmasın. Sonuç grid'i salt-okunurdur; DataTable
+            // eşzamanlı okumaya güvenlidir.
+            _vm.Durum = $"Panoya hazırlanıyor… ({hucre:N0} hücre)";
+            icerik = await Task.Run(Kur);
+        }
+
+        bool tamam = PanoYazici.Yaz(icerik.metin, icerik.html, out string? hata);
+        _vm.Durum = tamam
+            ? $"Panoya kopyalandı — {(secim.Tumu ? "tüm sonuç" : "seçim")}: {secim.Satirlar.Count:N0} satır × {secim.Kolonlar.Count:N0} kolon"
+              + (basliklarla ? ", başlıklı" : "")
+              + (htmlli ? "." : ". Çok büyük olduğu için yalnız düz metin kondu (tablo biçimi yok).")
+            : PanoHataMetni(hata);
+    }
+
+    private static string PanoHataMetni(string? hata)
+        => $"Kopyalanamadı — {hata ?? "pano yazılamadı; yeniden deneyin."}";
+
+    /// <summary>
+    /// Kopyalanacak hücreleri çözer. Öncelik: tavan üstü kolon seçimi → hücre seçimi → tüm sonuç.
+    /// "Tüm sonuç" VERİDİR: sorgunun döndürdüğü sırada, tüm kolonlarıyla — grid'deki sıralama ve kolon
+    /// gizleme yalnız görünümdür (↓ CSV / Excel / JSON ile aynı kural; kılavuz "Kolon araçları").
+    /// Seçim kopyası ise seçimin kendisidir: satırlar ve kolonlar EKRANDAKİ sırada.
+    /// </summary>
+    private PanoSecimi SecimiCoz(DataGrid? grid, SonucSetiGorunumu set, bool tekHucreTumu)
+    {
+        DataTable tablo = set.Tablo;
+        List<DataColumn> Sirali(IEnumerable<DataGridColumn> kolonlar)
+            => [.. kolonlar.OrderBy(k => k.DisplayIndex).Select(k => TabloKolonu(tablo, k)).OfType<DataColumn>().Distinct()];
+        PanoSecimi TumSonuc() => new([.. tablo.Rows.Cast<DataRow>()], [.. tablo.Columns.Cast<DataColumn>()], null, Tumu: true);
+
+        if (grid is null)
+            return TumSonuc();
+
+        // 1) Tavan üstü kolon seçimi: hücreler görsel seçilmez (v19-S15 kalkanı) — kolonların tamamı, görünüm sırasında.
+        if (grid.SelectedCells.Count == 0 && _buyukKolonSecimi.TryGetValue(grid, out List<DataGridColumn>? buyuk))
+            return new PanoSecimi([.. set.Gorunum.Cast<DataRowView>().Select(v => v.Row)], Sirali(buyuk), null, Tumu: false);
+
+        // 2) Hücre seçimi.
+        var ciftler = new HashSet<(DataRow, DataColumn)>();
+        var seciliSatirlar = new HashSet<DataRow>();
+        var seciliKolonlar = new HashSet<DataGridColumn>();
+        foreach (DataGridCellInfo c in grid.SelectedCells)
+        {
+            if (!c.IsValid || c.Item is not DataRowView gorunum || TabloKolonu(tablo, c.Column) is not { } kolon)
+                continue;
+            ciftler.Add((gorunum.Row, kolon));
+            seciliSatirlar.Add(gorunum.Row);
+            seciliKolonlar.Add(c.Column);
+        }
+
+        if (ciftler.Count == 0 || (ciftler.Count == 1 && tekHucreTumu))
+            return TumSonuc(); // 3) Tüm sonuç.
+
+        // Satırlar tıklama sırasında değil EKRANDAKİ sırada (yukarıdan aşağıya); hepsi bulununca tarama durur.
+        var satirlar = new List<DataRow>(seciliSatirlar.Count);
+        if (seciliSatirlar.Count == 1)
+        {
+            satirlar.AddRange(seciliSatirlar);
+        }
+        else
+        {
+            foreach (DataRowView v in set.Gorunum)
+            {
+                if (!seciliSatirlar.Contains(v.Row))
+                    continue;
+                satirlar.Add(v.Row);
+                if (satirlar.Count == seciliSatirlar.Count)
+                    break;
+            }
+        }
+
+        List<DataColumn> kolonlar = Sirali(seciliKolonlar);
+        bool dikdortgen = (long)satirlar.Count * kolonlar.Count == ciftler.Count;
+        return new PanoSecimi(satirlar, kolonlar, dikdortgen ? null : (s, k) => ciftler.Contains((s, k)), Tumu: false);
+    }
+
+    /// <summary>Grid kolonunun sonuç tablosundaki karşılığı (yol "[ad]" kaçışlı olabilir; yoksa başlık).</summary>
+    private static DataColumn? TabloKolonu(DataTable tablo, DataGridColumn? kolon)
+    {
+        if (kolon is null)
+            return null;
+        string ad = kolon.SortMemberPath is { Length: > 0 } yol ? KolonAdiCoz(yol) : kolon.Header?.ToString() ?? "";
+        return tablo.Columns.Contains(ad) ? tablo.Columns[ad] : null;
     }
 
     /// <summary>Hücre seçiminde de satır kopyalanabilsin: tam satır seçimi yoksa hücrelerin satırları alınır.</summary>
@@ -3849,20 +3983,6 @@ public partial class MainWindow : Window // partial: GeneratedRegex
         string metin = await Task.Run(() => SecimIstatistikcisi.Hesapla(
             gorunum.Cast<DataRowView>().SelectMany(r => adlar.Select(ad => r.Row[ad]))).Metin);
         set.SecimIstatistigi = $"{kolonlar.Count} kolon · tüm sonuç ({gorunum.Count:N0} satır) — {metin} · Ctrl+C tamamını kopyalar";
-    }
-
-    /// <summary>Tavan üstü kolon seçiminde Ctrl+C: kolonların tamamı ham TSV (görünüm sırasında).</summary>
-    private bool BuyukKolonSeciminiKopyala(DataGrid grid)
-    {
-        if (grid.SelectedCells.Count > 0 || !_buyukKolonSecimi.TryGetValue(grid, out var kolonlar)
-            || grid.DataContext is not SonucSetiGorunumu set)
-            return false;
-        DataColumn[] dc = [.. kolonlar.OrderBy(k => k.DisplayIndex)
-            .Select(k => set.Tablo.Columns[KolonAdiCoz(k.SortMemberPath ?? "")]!)];
-        string metin = string.Join("\r\n", set.Gorunum.Cast<DataRowView>()
-            .Select(r => string.Join('\t', dc.Select(c => HamDeger.Metin(r.Row, c)))));
-        Clipboard.SetText(metin);
-        return true;
     }
 
     /// <summary>Başlık sağ tık → artan / azalan / sıralamayı kaldır (tıklama artık kolon seçer).</summary>
@@ -4107,14 +4227,38 @@ public partial class MainWindow : Window // partial: GeneratedRegex
     private CancellationTokenSource? _disaAktarCts;
 
     /// <summary>
-    /// "⬇ Tümünü dışa aktar" (v6): son çalıştırılan sorguyu AKIŞLA tüm satırlarıyla CSV'ye
-    /// yazar — 100.000'lik grid sınırına takılmadan, sabit bellekle. İlerleme durum çubuğunda.
+    /// "⬇ Tümünü dışa aktar": bu sonucu GRID'DEKİ haliyle CSV'ye yazar — sorgu yeniden ÇALIŞTIRILMAZ
+    /// (v23-S37; kök neden <see cref="SorguSekmesiViewModel.SetiCsvyeAktarAsync"/>'te). Grid satır/bellek
+    /// sınırında kesildiyse tümü ancak sorgu yeniden koşularak alınabilir: güvenle yinelenebiliyorsa
+    /// kullanıcıya sorulur, yinelenemiyorsa (yazma/EXEC/çok batch) neden söylenir ve grid'deki kadarı yazılır.
     /// </summary>
     private async void TumunuDisaAktar_Click(object sender, RoutedEventArgs e)
     {
         if (SekmeVmBul(sender) is not SorguSekmesiViewModel sekme
-            || !sekme.DisaAktarilabilir)
+            || !sekme.DisaAktarilabilir
+            || ((FrameworkElement)sender).DataContext is not SonucSetiGorunumu set)
             return;
+
+        bool yenidenCalistir = false;
+        if (sekme.SonucEksik)
+        {
+            string griddeki = $"{set.Tablo.Rows.Count:N0}";
+            if (sekme.TumuYenidenCekilebilir(set))
+            {
+                yenidenCalistir = Iletisim.Sor(this, "SQLST", "Grid'de sonucun tamamı yok",
+                    $"Grid'de ilk {griddeki} satır var; gerisi sınır nedeniyle yüklenmedi.\n\n"
+                    + "Tümünü almak için sorgu YENİDEN çalıştırılır ve satırlar doğrudan dosyaya yazılır.",
+                    "▶ Yeniden çalıştır, tümünü aktar", vazgecMetni: $"Yalnız grid'deki {griddeki} satır");
+            }
+            else if (!Iletisim.Sor(this, "SQLST", "Grid'de sonucun tamamı yok",
+                $"Grid'de ilk {griddeki} satır var; gerisi sınır nedeniyle yüklenmedi.\n\n"
+                + "Bu sorgu güvenle yeniden çalıştırılamıyor (veri değiştiriyor, EXEC, birden çok batch ya da "
+                + "açık işlem var) — yalnız grid'deki satırlar aktarılabilir.",
+                $"Grid'deki {griddeki} satırı aktar"))
+            {
+                return;
+            }
+        }
 
         var diyalog = new SaveFileDialog
         {
@@ -4129,8 +4273,18 @@ public partial class MainWindow : Window // partial: GeneratedRegex
         var ilerleme = new Progress<long>(n => _vm.Durum = $"Dışa aktarılıyor… {n:N0} satır");
         try
         {
-            long yazilan = await sekme.TumunuCsvyeAktarAsync(diyalog.FileName, ilerleme, _disaAktarCts.Token);
-            _vm.Durum = $"Tümü dışa aktarıldı: {Path.GetFileName(diyalog.FileName)}  ({yazilan:N0} satır)";
+            string dosya = Path.GetFileName(diyalog.FileName);
+            if (yenidenCalistir)
+            {
+                long yazilan = await sekme.TumunuCsvyeAktarAsync(diyalog.FileName, ilerleme, _disaAktarCts.Token);
+                _vm.Durum = $"Tümü dışa aktarıldı: {dosya}  ({yazilan:N0} satır — sorgu yeniden çalıştırıldı)";
+            }
+            else
+            {
+                long yazilan = await sekme.SetiCsvyeAktarAsync(set, diyalog.FileName, ilerleme, _disaAktarCts.Token);
+                _vm.Durum = $"Dışa aktarıldı: {dosya}  ({yazilan:N0} satır — grid'deki veri"
+                    + (sekme.SonucEksik ? "; sonucun tamamı DEĞİL)" : ")");
+            }
         }
         catch (OperationCanceledException)
         {

@@ -15,6 +15,16 @@ public static class HtmlRaporYazici
     /// <summary>Rapor başına satır tavanı — tarayıcıyı boğmamak için (aşımda dürüst not düşülür).</summary>
     public const int SatirTavani = 1000;
 
+    /// <summary>
+    /// Bu uzunluğun (ya da <see cref="UzunHucreSatiri"/> satırın) üstündeki hücre KATLANIR: ilk birkaç satırı
+    /// görünür, altındaki "tümünü göster" ile açılır (v23-S37 — kullanıcı 8 Ara 2026: <i>"bir kolondaki veri çok
+    /// uzunsa sağa doğru kayıyor"</i>). Değerin TAMAMI dosyadadır; yazdırırken hepsi açık basılır.
+    /// </summary>
+    public const int UzunHucreEsigi = 300;
+
+    /// <summary>Bu kadar satırdan fazla satır sonu içeren hücre de katlanır.</summary>
+    public const int UzunHucreSatiri = 4;
+
     /// <param name="grafikler">📊 v23-S24 S2: set sırası → PNG (base64). Açık grafik paneli olan setlerin
     /// grafiği tablonun ÜSTÜNE gömülür ("rapora dönüştür"); yoksa rapor eskisi gibi.</param>
     public static string Yaz(
@@ -34,10 +44,33 @@ public static class HtmlRaporYazici
             .meta span { margin-right: 18px; }
             pre.sql { background: #FAFAFA; border: 1px solid #DDD; border-radius: 4px; padding: 12px;
                       font-family: 'Cascadia Mono', Consolas, monospace; font-size: 13px; overflow-x: auto; }
-            table { border-collapse: collapse; margin: 10px 0 24px; font-size: 13px; }
-            th { background: #1B7A70; color: #fff; padding: 6px 10px; text-align: left; }
-            td { border-bottom: 1px solid #E0E0E0; padding: 5px 10px; }
+            /* Uzun değer SAĞA TAŞMAZ (v23-S37): hücre en çok 520px genişler, metin hücrenin içinde alt satıra
+               iner (boşluksuz JSON/URL/hex dahil — overflow-wrap:anywhere). Satır sonları korunur (pre-wrap).
+               Çok kolonlu tablo sayfayı değil yalnız KENDİ kutusunu yatay kaydırır. */
+            .tablo-kap { overflow-x: auto; max-width: 100%; margin: 10px 0 24px; }
+            table { border-collapse: collapse; font-size: 13px; }
+            th { background: #1B7A70; color: #fff; padding: 6px 10px; text-align: left; white-space: nowrap; vertical-align: bottom; }
+            td { border-bottom: 1px solid #E0E0E0; padding: 5px 10px; vertical-align: top; line-height: 1.45;
+                 max-width: 520px; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
             tr:nth-child(even) td { background: #F7FAFA; }
+            /* Çok uzun hücre katlanır: ilk 4 satır görünür, etiket tümünü açar (onay kutusu hilesi — betiksiz,
+               her tarayıcıda çalışır). Yazdırmada hepsi açık basılır. */
+            td.uzun { min-width: 300px; }
+            td.uzun input { position: absolute; opacity: 0; pointer-events: none; }
+            td.uzun .ic { max-height: 5.8em; overflow: hidden; }
+            td.uzun input:checked + .ic { max-height: none; }
+            td.uzun label { display: inline-block; margin-top: 3px; color: #1B7A70; font-size: 11.5px;
+                            cursor: pointer; user-select: none; white-space: nowrap; }
+            td.uzun label .k, td.uzun input:checked ~ label .a { display: none; }
+            td.uzun input:checked ~ label .k { display: inline; }
+            td.uzun input:focus-visible ~ label { outline: 2px solid #1B7A70; outline-offset: 2px; }
+            @media print {
+              /* Kâğıtta kaydırma yok: tek satırlık uzun SQL kırpılmasın, alt satıra insin. */
+              pre.sql { white-space: pre-wrap; overflow-wrap: anywhere; overflow: visible; }
+              .tablo-kap { overflow: visible; }
+              td.uzun .ic { max-height: none !important; }
+              td.uzun label { display: none; }
+            }
             .null { color: #999; font-style: italic; }
             .not { color: #8D6E00; background: #FFF8E1; padding: 6px 10px; border-radius: 4px; font-size: 12px; }
             h2 { font-size: 15px; color: #1B7A70; margin-bottom: 2px; }
@@ -50,6 +83,7 @@ public static class HtmlRaporYazici
             + $"<span>🕘 {zaman:dd.MM.yyyy HH:mm:ss}</span><span>⏱ {K(sureMetni)}</span></div>");
         sb.AppendLine($"<h2>Sorgu</h2><pre class=\"sql\">{K(sql)}</pre>");
 
+        int uzunSira = 0; // katlanan hücrelerin onay kutusu kimliği (belge genelinde benzersiz)
         for (int s = 0; s < setler.Count; s++)
         {
             (string baslik, DataTable tablo) = setler[s];
@@ -60,7 +94,7 @@ public static class HtmlRaporYazici
             if (tablo.Rows.Count > SatirTavani)
                 sb.AppendLine($"<div class=\"not\">İlk {SatirTavani:N0} satır gösteriliyor (toplam {tablo.Rows.Count:N0}).</div>");
 
-            sb.AppendLine("<table><tr>");
+            sb.AppendLine("<div class=\"tablo-kap\"><table><tr>");
             foreach (DataColumn kolon in tablo.Columns)
                 sb.Append($"<th>{K(kolon.ColumnName)}</th>");
             sb.AppendLine("</tr>");
@@ -70,18 +104,44 @@ public static class HtmlRaporYazici
                 foreach (DataColumn kolon in tablo.Columns)
                 {
                     object? deger = tablo.Rows[i][kolon];
-                    sb.Append(deger is null or DBNull
-                        ? "<td class=\"null\">NULL</td>"
-                        : $"<td>{K(HamDeger.Metin(tablo.Rows[i], kolon))}</td>"); // v23-S13: ham
+                    if (deger is null or DBNull)
+                    {
+                        sb.Append("<td class=\"null\">NULL</td>");
+                        continue;
+                    }
+
+                    string metin = HamDeger.Metin(tablo.Rows[i], kolon); // v23-S13: ham
+                    if (!UzunMu(metin))
+                    {
+                        sb.Append($"<td>{K(metin)}</td>");
+                        continue;
+                    }
+
+                    string kimlik = $"u{++uzunSira}";
+                    sb.Append($"<td class=\"uzun\"><input type=\"checkbox\" id=\"{kimlik}\"><div class=\"ic\">{K(metin)}</div>")
+                      .Append($"<label for=\"{kimlik}\"><span class=\"a\">▾ tümünü göster ({metin.Length:N0} karakter)</span>")
+                      .Append("<span class=\"k\">▴ daralt</span></label></td>");
                 }
                 sb.AppendLine("</tr>");
             }
-            sb.AppendLine("</table>");
+            sb.AppendLine("</table></div>");
         }
 
         sb.AppendLine($"<div class=\"altbilgi\">SQLST ile üretildi — {DateTime.Now:dd.MM.yyyy HH:mm}</div>");
         sb.AppendLine("</body></html>");
         return sb.ToString();
+    }
+
+    /// <summary>Hücre katlanacak kadar uzun mu: karakter eşiği ya da satır sonu sayısı.</summary>
+    private static bool UzunMu(string metin)
+    {
+        if (metin.Length > UzunHucreEsigi)
+            return true;
+        int satir = 0;
+        foreach (char c in metin)
+            if (c == '\n' && ++satir >= UzunHucreSatiri)
+                return true;
+        return false;
     }
 
     public static Task DosyayaYazAsync(string html, string yol, CancellationToken ct = default)

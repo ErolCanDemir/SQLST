@@ -116,24 +116,6 @@ public static class SonucBicimleyici
         return (tablo, kesildi);
     }
 
-    /// <summary>
-    /// Panoya kopyalama metni (FG-4.2): sekmeyle ayrılmış (Excel'e yapıştırılabilir);
-    /// satır seçimi verilmezse tüm tablo. NULL hücreler "NULL" yazılır.
-    /// </summary>
-    public static string PanoMetni(DataTable tablo, IReadOnlyList<DataRow>? satirlar, bool basliklarla)
-    {
-        var sb = new StringBuilder();
-
-        if (basliklarla)
-            sb.AppendLine(string.Join('\t', tablo.Columns.Cast<DataColumn>().Select(k => k.ColumnName)));
-
-        DataColumn[] kolonlar = [.. tablo.Columns.Cast<DataColumn>()];
-        foreach (DataRow satir in satirlar ?? tablo.Rows.Cast<DataRow>().ToList())
-            sb.AppendLine(string.Join('\t', kolonlar.Select(k => HamDeger.Metin(satir, k))));
-
-        return sb.ToString();
-    }
-
     /// <summary>Hücrenin HAM pano/dışa-aktarma metni (satır sonları KORUNUR). v23-S13: eskiden
     /// <c>ToString()</c> iş parçacığı kültürüyle (tr-TR) "05.10.2026" / "1250,75" üretiyordu —
     /// artık <see cref="HamDeger"/>: kültürsüz, SSMS biçimi. Tip biliniyorsa verin.</summary>

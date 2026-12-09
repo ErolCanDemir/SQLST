@@ -889,7 +889,7 @@
                                             </MenuItem.Style>
                                         </MenuItem>
                                         <Separator />
-                                        <MenuItem Header="✕ Kapat" InputGestureText="Ctrl+W"
+                                        <MenuItem Header="✕ Kapat  (Ctrl+W)"
                                                   Click="SekmeKapat_Click">
                                             <MenuItem.Style>
                                                 <Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
@@ -4429,14 +4429,15 @@
                                                                                 Click="TumunuDisaAktar_Click"
                                                                                 IsEnabled="{Binding DataContext.DisaAktarilabilir, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                                                 Visibility="{Binding DataContext.TopluAktarGorunur, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolGorunurluk}}"
-                                                                                ToolTip="Son sorgunun TÜM satırlarını CSV'ye aktarır (100.000 grid sınırına takılmadan, akışla)"
+                                                                                ToolTip="Bu sonucu grid'deki haliyle CSV'ye aktarır — sorgu yeniden ÇALIŞTIRILMAZ. Grid satır/bellek sınırında kesildiyse tümünü almak için yeniden çalıştırmayı sorar."
                                                                                 AutomationProperties.AutomationId="BtnTumunuDisaAktar" />
                                                                         <Button Content="⧉ Başlıklı kopyala" Style="{StaticResource MiniDugme}" Margin="0,0,4,0"
                                                                                 Click="KopyalaBaslikli_Click" Tag="{Binding ElementName=SetGrid}"
-                                                                                ToolTip="Seçili satırları (yoksa tümünü) kolon başlıklarıyla panoya kopyalar"
+                                                                                ToolTip="Birden çok hücre seçiliyse seçimi, değilse TÜM sonucu kolon başlıklarıyla kopyalar. Excel / Word / Outlook'a tablo olarak yapışır — uzun değer kendi hücresinde kalır."
                                                                                 AutomationProperties.AutomationId="BtnKopyalaBaslikli" />
                                                                         <Button Content="⧉ Başlıksız" Style="{StaticResource MiniDugme}" Margin="0,0,4,0"
                                                                                 Click="KopyalaBassiz_Click" Tag="{Binding ElementName=SetGrid}"
+                                                                                ToolTip="Birden çok hücre seçiliyse seçimi, değilse TÜM sonucu başlıksız kopyalar (tablo olarak yapışır)"
                                                                                 AutomationProperties.AutomationId="BtnKopyalaBassiz" />
                                                                         <Button Content="↓ CSV" Style="{StaticResource MiniDugme}" Margin="0,0,4,0"
                                                                                 Click="CsvKaydet_Click"
@@ -4505,6 +4506,18 @@
                                                                     </DataGrid.Height>
                                                                     <DataGrid.ContextMenu>
                                                                         <ContextMenu>
+                                                                            <!-- v23-S37 (kullanıcı 8 Ara 2026: "sağ tıklayınca kopyalama özelliği koy"):
+                                                                                 seçim üzerinde çalışır. Kopyala = Ctrl+C; Başlıklı kopyala tek hücrede de
+                                                                                 başlığı ekler (SSMS'in "Copy with Headers"ı). -->
+                                                                            <MenuItem Header="⧉ Kopyala  (Ctrl+C)"
+                                                                                      Click="MenuKopyala_Click"
+                                                                                      ToolTip="Seçili hücreleri kopyalar (tek hücre: yalnız değer)"
+                                                                                      AutomationProperties.AutomationId="MenuKopyala" />
+                                                                            <MenuItem Header="⧉ Başlıklı kopyala"
+                                                                                      Click="MenuBaslikliKopyala_Click"
+                                                                                      ToolTip="Seçili hücreleri kolon başlıklarıyla kopyalar — Excel / Word / Outlook'a tablo olarak yapışır"
+                                                                                      AutomationProperties.AutomationId="MenuBaslikliKopyala" />
+                                                                            <Separator />
                                                                             <MenuItem Header="🔍 Hücreyi görüntüle (JSON/uzun metin)"
                                                                                       Click="HucreGoruntule_Click"
                                                                                       AutomationProperties.AutomationId="MenuHucreGoruntule" />

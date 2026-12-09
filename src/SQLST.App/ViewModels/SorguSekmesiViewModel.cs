@@ -383,6 +383,19 @@ public partial class SorguSekmesiViewModel : ObservableObject, ISekme
     [ObservableProperty] private bool _yenidenDenenebilir;
     /// <summary>Tüm result set'ler alt alta grid'lerde (FG-4.6); SP çıktıları böyle görünür.</summary>
     [ObservableProperty] private IReadOnlyList<SonucSetiGorunumu> _sonucSetleri = [];
+
+    /// <summary>
+    /// Grid sonucun TAMAMINI taşımıyor mu (satır ya da bellek sınırında kesildi)? Yalnız sorgu koşusu
+    /// kurar; grid başka bir yolla dolduğunda (prova, değişiklikleri göster…) kendiliğinden düşer —
+    /// o sonuçlar kesilmez ve <see cref="SonCalisanSql"/> ile ilgileri yoktur.
+    /// </summary>
+    public bool SonucEksik { get; private set; }
+
+    partial void OnSonucSetleriChanged(IReadOnlyList<SonucSetiGorunumu> value)
+    {
+        SonucEksik = false;
+        OnPropertyChanged(nameof(DisaAktarilabilir)); // düğme grid dolunca uyanır (sorgu koşmamış olsa da)
+    }
     /// <summary>0 = Sonuçlar, 1 = Mesajlar; hata/DDL'de Mesajlar otomatik öne gelir (03 §3.2).</summary>
     [ObservableProperty] private int _sonucSekmeIndex;
     /// <summary>Satır sınırı bilgi bandı metni (FG-4.5); null = gizli.</summary>
@@ -728,6 +741,8 @@ public partial class SorguSekmesiViewModel : ObservableObject, ISekme
             }
 
             SonucSetleri = setler;
+            // v23-S37: "⬇ Tümünü dışa aktar" artık grid'deki veriyi yazar; grid kesikse tümü için sorar.
+            SonucEksik = setler.Any(x => x.Set.Kesildi) || sonuc.BellekSiniriAsildi || sonuc.SatirSiniriAsildi;
 
             // 🧭 v22-S4 (çökme denetimi): "grid-hazir"dan SONRASI tek işaretsiz bölgeydi — WPF kolon
             // üretimi + measure/arrange. Burada UI'ya devrediyoruz; asıl render henüz yapılmadı.
@@ -1238,12 +1253,68 @@ public partial class SorguSekmesiViewModel : ObservableObject, ISekme
     /// <summary>Toplu dışa aktarma sürüyor mu (düğme kapısı + durum göstergesi).</summary>
     [ObservableProperty] private bool _disaAktariliyor;
 
-    /// <summary>Bir sorgu çalıştırıldı mı — "Tümünü dışa aktar" ancak o zaman anlamlı.</summary>
-    public bool DisaAktarilabilir => !string.IsNullOrWhiteSpace(SonCalisanSql) && !CalisiyorMu && !DisaAktariliyor;
+    /// <summary>
+    /// Grid'de sonuç var mı — "Tümünü dışa aktar" grid'deki veriyi yazdığı için (v23-S37) sorgu koşmuş
+    /// olması ŞART DEĞİL: prova / değişiklikleri göster sonuçları da aktarılır.
+    /// </summary>
+    public bool DisaAktarilabilir => SonucSetleri.Count > 0 && !CalisiyorMu && !DisaAktariliyor;
 
     /// <summary>
-    /// Sekmenin son çalıştırılan sorgusunu TÜM satırlarıyla CSV'ye AKITIR (v6 "Tümünü dışa
-    /// aktar"). Grid 100k'da kesilir; bu, sınıra takılmadan SABİT BELLEKLE dosyaya yazar. Aynı
+    /// Bu sonucu GRID'DEKİ haliyle CSV'ye yazar — sorgu YENİDEN ÇALIŞTIRILMAZ (v23-S37 — kullanıcı
+    /// 8 Ara 2026: <i>"tümünü dışa aktarda veri boş geliyor; sorguyu tekrar çalıştırmadan direkt grid'deki
+    /// veriyi alması gerekiyor"</i>).
+    ///
+    /// KÖK NEDEN: düğme <see cref="SonCalisanSql"/>'i yeniden koşup İLK sonuç kümesini yazıyordu. Grid o
+    /// SQL'in sonucunu göstermiyorsa (prova, "değişiklikleri göster"), SQL bir UPDATE/DELETE ise (hiç sonuç
+    /// üretmez — üstelik İKİNCİ KEZ çalışırdı), birden çok sonuç kümesi varsa ya da sorgu ikinci koşuda
+    /// başka veri döndürüyorsa dosya boş/yanlış çıkıyordu. Grid'deki veri tek doğru kaynaktır.
+    ///
+    /// Dosya "↓ CSV" ile AYNIDIR: sorgunun döndürdüğü sırada, tüm kolonlar (grid'deki sıralama ve kolon
+    /// gizleme yalnız görünümdür). Yazma arka planda, satır satır — ilerleme bildirir, iptal edilebilir.
+    /// </summary>
+    public async Task<long> SetiCsvyeAktarAsync(
+        SonucSetiGorunumu set, string dosyaYolu, IProgress<long>? ilerleme, CancellationToken ct)
+    {
+        DisaAktariliyor = true;
+        OnPropertyChanged(nameof(DisaAktarilabilir));
+        try
+        {
+            System.Data.DataRow[] satirlar = [.. set.Tablo.Rows.Cast<System.Data.DataRow>()];
+            System.Data.DataColumn[] kolonlar = [.. set.Tablo.Columns.Cast<System.Data.DataColumn>()];
+            // Sonuç grid'i salt-okunurdur; DataTable eşzamanlı OKUMAYA güvenlidir → yazma havuzda koşar.
+            return await Task.Run(
+                () => CsvYazici.SatirlariDosyayaYaz(kolonlar, satirlar, dosyaYolu, ilerleme: ilerleme, ct: ct), ct);
+        }
+        finally
+        {
+            DisaAktariliyor = false;
+            OnPropertyChanged(nameof(DisaAktarilabilir));
+        }
+    }
+
+    /// <summary>
+    /// Kesik grid'in TAMAMI, sorgu yeniden çalıştırılarak alınabilir mi? Yalnız GÜVENLE yinelenebilen
+    /// durumda evet: tek batch, yazma/EXEC değil, açık işlem yok ve istenen küme ilk küme (akış ilk
+    /// sonuç kümesini yazar). Aksi halde yeniden çalıştırma teklif EDİLMEZ — veri değiştiren bir ifadeyi
+    /// "dışa aktar" diye ikinci kez koşmak kabul edilemez.
+    /// </summary>
+    public bool TumuYenidenCekilebilir(SonucSetiGorunumu set)
+    {
+        ConnectionProfile? profil = _profilGetir();
+        if (!SonucEksik || profil is null || IslemAcik || string.IsNullOrWhiteSpace(SonCalisanSql)
+            || SonucSetleri.Count == 0 || !ReferenceEquals(SonucSetleri[0], set))
+            return false;
+
+        string sql = SonCalisanSql!;
+        return !QueryService.PlanIcinYazmaSayilir(sql, profil.Motor)
+            && !(profil.Motor == MotorTuru.Mssql && QueryService.ExecMi(sql))
+            && SqlCozumleyici.BatchlereBol(sql, profil.Motor).Count == 1;
+    }
+
+    /// <summary>
+    /// Sekmenin son çalıştırılan sorgusunu YENİDEN KOŞUP tüm satırlarıyla CSV'ye AKITIR (v6). v23-S37'den
+    /// beri yalnız grid KESİKKEN ve kullanıcı onaylarsa çağrılır (<see cref="TumuYenidenCekilebilir"/>);
+    /// olağan yol <see cref="SetiCsvyeAktarAsync"/>'tir. Grid sınırına takılmadan SABİT BELLEKLE yazar; aynı
     /// oturumda koşar → izolasyon/#temp grid ile tutarlı. Dönen değer yazılan satır sayısıdır.
     /// </summary>
     public async Task<long> TumunuCsvyeAktarAsync(string dosyaYolu, IProgress<long>? ilerleme, CancellationToken ct)

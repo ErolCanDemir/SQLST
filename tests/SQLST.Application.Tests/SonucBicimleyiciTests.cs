@@ -39,28 +39,6 @@ public class SonucBicimleyiciTests
     }
 
     [Fact]
-    public void PanoMetni_basliklarla_ve_bassiz_tab_ayirici_uretir()
-    {
-        DataTable tablo = SonucBicimleyici.TabloyaCevir(new ResultSetData
-        {
-            Kolonlar = [new("Ad", "nvarchar"), new("Bakiye", "decimal")],
-            Satirlar = [["Ali", 10.5m], [DBNull.Value, DBNull.Value]],
-        }).Tablo;
-
-        string basli = SonucBicimleyici.PanoMetni(tablo, satirlar: null, basliklarla: true);
-        Assert.StartsWith("Ad\tBakiye", basli);
-        Assert.Contains("NULL\tNULL", basli); // NULL hücreler görünür yazılır
-
-        string bassiz = SonucBicimleyici.PanoMetni(tablo, satirlar: null, basliklarla: false);
-        Assert.DoesNotContain("Ad\tBakiye", bassiz);
-        Assert.StartsWith("Ali\t10", bassiz);
-
-        // seçili satır alt kümesi
-        string secili = SonucBicimleyici.PanoMetni(tablo, [tablo.Rows[0]], basliklarla: false);
-        Assert.Equal("Ali\t10,5", secili.TrimEnd().Replace("10.5", "10,5")); // kültürden bağımsız karşılaştırma
-    }
-
-    [Fact]
     public void Mesajlar_hata_msg_bicimiyle_basta_yer_alir()
     {
         var sonuc = new QueryResult
