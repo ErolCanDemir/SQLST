@@ -74,7 +74,9 @@ public partial class DuzenlemeSekmesiViewModel : ObservableObject, ISekme
     /// <summary>Editör tamamlaması için sekmenin veritabanı (Edit m.2 — şema önbelleği bununla çözülür).</summary>
     public string? Veritabani => _etkinTablo.Veritabani;
 
-    [ObservableProperty] private SekmeDurumu _durum = SekmeDurumu.Bosta;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CalisiyorMu))] // v23-S39: çalışıyor bandı CalisiyorMu'ya bağlı
+    private SekmeDurumu _durum = SekmeDurumu.Bosta;
     [ObservableProperty] private DataView? _gorunum;
     [ObservableProperty] private string _bilgi = "";
     /// <summary>PK yok → 07-r2 §4: satır kimliği belirsiz, grid salt-okunur.</summary>

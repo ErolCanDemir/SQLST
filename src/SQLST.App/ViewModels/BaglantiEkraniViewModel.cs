@@ -193,6 +193,12 @@ public partial class BaglantiEkraniViewModel : ObservableObject
             DurumYaz(basarili ? "Bağlantı başarılı. ✔" : $"Bağlantı başarısız: {hataMesaji}", hata: !basarili);
             return basarili;
         }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // v23-S39: kullanıcı ■ Durdur'a bastı — deneme kesildi, bağlanılmadı.
+            DurumYaz("Bağlantı denemesi durduruldu.", hata: true);
+            return false;
+        }
         finally
         {
             Mesgul = false;

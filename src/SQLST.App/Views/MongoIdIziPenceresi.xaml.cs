@@ -93,7 +93,9 @@ public partial class MongoIdIziPenceresi : Window
         // olmuyor, özellik bozuk sanılıyordu. Envanter artık pencere EKRANDAYKEN okunur ve ⏹ Durdur
         // bu evrede de keser (eskiden iptal edilemeyen bir bekleyişti).
         Ilerleme.Text = "Koleksiyon envanteri okunuyor… (ilk açılışta uzun sürer)";
-        IReadOnlyList<IzAdayi>? adaylar = await _adaylariGetir(ct);
+        IReadOnlyList<IzAdayi>? adaylar;
+        using (Bant.Baslat("Koleksiyon envanteri okunuyor… (ilk açılışta uzun sürer)"))
+            adaylar = await _adaylariGetir(ct);
         if (ct.IsCancellationRequested || nesil != _nesil)
             return; // ⏹ Durdur envanter beklenirken basıldı — ekran ZATEN sonlandı
         _adaylar = adaylar ?? [];
@@ -118,7 +120,10 @@ public partial class MongoIdIziPenceresi : Window
         // ⚡ m.12 (1/2): index'li adaylar ÖNE alınır — ölçümde index'li sayım 2 ms, index'siz 493 ms
         // (600k belge). Böylece cevap saniyeler yerine ANINDA görünür; yavaş kısım sonra sürer.
         Ilerleme.Text = "Aday alanların index'leri okunuyor…";
-        (IReadOnlyList<IzAdayi> sira, int indexliSayi) = await SirayaKoyAsync(ct);
+        IReadOnlyList<IzAdayi> sira;
+        int indexliSayi;
+        using (Bant.Baslat("Aday alanların index'leri okunuyor…"))
+            (sira, indexliSayi) = await SirayaKoyAsync(ct);
         if (ct.IsCancellationRequested || nesil != _nesil)
             return;
 

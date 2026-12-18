@@ -26,7 +26,10 @@ public partial class KolonIstatistikPenceresi : Window
 
         Loaded += async (_, _) =>
         {
-            (IReadOnlyList<(string Etiket, string Deger)>? satirlar, string? not, string? hata) = await getir();
+            IReadOnlyList<(string Etiket, string Deger)>? satirlar;
+            string? not, hata;
+            using (Bant.Baslat("İstatistik hesaplanıyor…"))
+                (satirlar, not, hata) = await getir();
             if (hata is not null || satirlar is null)
             {
                 Durum.Text = hata ?? "İstatistik alınamadı.";

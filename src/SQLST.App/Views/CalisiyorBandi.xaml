@@ -1,0 +1,31 @@
+<UserControl x:Class="SQLST.App.Views.CalisiyorBandi"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Visibility="Collapsed" Focusable="False" IsTabStop="False">
+    <!-- ORTAK "çalışıyor" bandı (v23-S39, kullanıcı bulgusu 2026-12-17: SOAP'ta yanıt beklerken
+         "uygulama dondu mu" belli olmuyordu). Sorgu sekmesindeki bandın (2026-07-20) genel hâli:
+         belirgin şerit + AKAN çizgi (donmadığının kanıtı) + SAYAN süre + iptal edilebilen işte Durdur.
+         Kısa işlerde yanıp sönmesin diye gecikmeyle görünür (CalisiyorBandi.Gecikme). -->
+    <Border Background="{DynamicResource BilgiZeminFircasi}"
+            BorderBrush="{DynamicResource VurguFircasi}" BorderThickness="0,0,0,2">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="3" />
+            </Grid.RowDefinitions>
+            <DockPanel Grid.Row="0" Margin="10,6,10,5">
+                <Button x:Name="DurdurDugmesi" DockPanel.Dock="Right" Content="■ Durdur" Padding="8,1"
+                        Margin="10,0,0,0" MinHeight="0" VerticalAlignment="Center" Visibility="Collapsed"
+                        Click="Durdur_Click" ToolTip="Süren işi iptal et" />
+                <TextBlock x:Name="SureYazisi" DockPanel.Dock="Right" VerticalAlignment="Center"
+                           FontFamily="Consolas" Margin="12,0,0,0"
+                           Foreground="{DynamicResource BilgiMetinFircasi}" />
+                <TextBlock x:Name="MetinYazisi" VerticalAlignment="Center" FontWeight="SemiBold"
+                           TextTrimming="CharacterEllipsis"
+                           Foreground="{DynamicResource BilgiMetinFircasi}" />
+            </DockPanel>
+            <ProgressBar x:Name="Akis" Grid.Row="1" BorderThickness="0" Background="Transparent"
+                         Foreground="{DynamicResource VurguFircasi}" Focusable="False" />
+        </Grid>
+    </Border>
+</UserControl>

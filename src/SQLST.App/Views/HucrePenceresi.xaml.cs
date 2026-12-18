@@ -34,7 +34,11 @@ public partial class HucrePenceresi : Window
         LookupDugmesi.IsEnabled = false;
         LookupSonucKutu.Visibility = Visibility.Visible;
         LookupSonuc.Text = "Araştırılıyor…";
-        try { LookupSonuc.Text = await _lookupArastir(); }
+        try
+        {
+            using IDisposable bant = Bant.Baslat("Lookup tablosu araştırılıyor…");
+            LookupSonuc.Text = await _lookupArastir();
+        }
         catch (Exception ex) { LookupSonuc.Text = $"⚠ {ex.Message}"; }
         finally { LookupDugmesi.IsEnabled = true; }
     }

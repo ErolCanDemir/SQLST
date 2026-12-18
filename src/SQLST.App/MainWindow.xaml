@@ -443,6 +443,12 @@
                 <TextBlock Text="{Binding Durum}" AutomationProperties.AutomationId="LblDurum" />
             </StatusBarItem>
         </StatusBar>
+        <!-- v23-S39 (kullanıcı bulgusu 2026-12-17): durum çubuğundaki uzun işler (script alma, plan,
+             ağaç/şema yükleme, dışa aktarma) yalnız küçük bir yazıydı — "dondu mu" belli olmuyordu.
+             Ortak çalışıyor bandı: akan çizgi + sayan süre; yarım saniyeden kısa işte görünmez. -->
+        <views:CalisiyorBandi DockPanel.Dock="Bottom" Aktif="{Binding Islem.Aktif}" Metin="{Binding Islem.Metin}"
+                              DurdurKomutu="{Binding Islem.DurdurKomutu}"
+                              AutomationProperties.AutomationId="AnaCalisiyorBandi" />
         <Grid>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="{Binding GezginGenisligi, Mode=TwoWay}" MinWidth="0" />
@@ -1013,6 +1019,8 @@
                         <!-- Genel motor Yönetim Paneli (V3): PostgreSQL/MySQL/Oracle — bölümleri lehçe verir -->
                         <DataTemplate DataType="{x:Type vm:LehceTeshisSekmesiViewModel}">
                             <DockPanel>
+                                <!-- v23-S39: ortak çalışıyor bandı — akan çizgi + sayan süre (yarım saniyeden kısa işte görünmez) -->
+                                <views:CalisiyorBandi DockPanel.Dock="Top" Aktif="{Binding CalisiyorMu, Mode=OneWay}" Metin="{Binding Bilgi}" />
                                 <Border DockPanel.Dock="Top" Padding="10,6" BorderThickness="0,0,0,1"
                                         BorderBrush="{DynamicResource KenarFircasi}"
                                         Background="{DynamicResource BilgiZeminFircasi}">
@@ -1093,6 +1101,8 @@
                         <!-- MongoDB Yönetim Paneli (V3): SQL Server DMV panelinin Mongo karşılığı -->
                         <DataTemplate DataType="{x:Type vm:MongoTeshisSekmesiViewModel}">
                             <DockPanel>
+                                <!-- v23-S39: ortak çalışıyor bandı — akan çizgi + sayan süre (yarım saniyeden kısa işte görünmez) -->
+                                <views:CalisiyorBandi DockPanel.Dock="Top" Aktif="{Binding CalisiyorMu, Mode=OneWay}" Metin="{Binding Bilgi}" />
                                 <Border DockPanel.Dock="Top" Padding="10,6" BorderThickness="0,0,0,1"
                                         BorderBrush="{DynamicResource KenarFircasi}"
                                         Background="{DynamicResource BilgiZeminFircasi}">
@@ -1212,6 +1222,8 @@
                         </DataTemplate>
                         <DataTemplate DataType="{x:Type vm:TeshisSekmesiViewModel}">
                             <DockPanel>
+                                <!-- v23-S39: ortak çalışıyor bandı — akan çizgi + sayan süre (yarım saniyeden kısa işte görünmez) -->
+                                <views:CalisiyorBandi DockPanel.Dock="Top" Aktif="{Binding CalisiyorMu, Mode=OneWay}" Metin="{Binding Bilgi}" />
                                 <!-- Uptime kapısı (R1.1 kural 2): zorunlu bant -->
                                 <Border DockPanel.Dock="Top" Padding="10,6" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource KenarFircasi}">
                                     <Border.Style>
@@ -1633,6 +1645,8 @@
                              "Script'e aç" SELECT üretip yeni sekmede açar. Tuval hiçbir şey çalıştırmaz. -->
                         <DataTemplate DataType="{x:Type vm:GorselSorguSekmesiViewModel}">
                             <DockPanel>
+                                <!-- v23-S39: ortak çalışıyor bandı — akan çizgi + sayan süre (yarım saniyeden kısa işte görünmez) -->
+                                <views:CalisiyorBandi DockPanel.Dock="Top" Aktif="{Binding Islem.Aktif}" Metin="{Binding Islem.Metin}" />
                                 <Border DockPanel.Dock="Top" Padding="8,5" BorderThickness="0,0,0,1"
                                         BorderBrush="{DynamicResource KenarFircasi}"
                                         Background="{DynamicResource PanelZeminFircasi}">
@@ -2145,6 +2159,8 @@
                              çift tık → satırlar yeni sorgu sekmesinde. -->
                         <DataTemplate DataType="{x:Type vm:VeriAramaSekmesiViewModel}">
                             <DockPanel Margin="8">
+                                <!-- v23-S39: ortak çalışıyor bandı — akan çizgi + sayan süre (yarım saniyeden kısa işte görünmez) -->
+                                <views:CalisiyorBandi DockPanel.Dock="Top" Aktif="{Binding Araniyor, Mode=OneWay}" Metin="{Binding DurumMetni}" />
                                 <Border DockPanel.Dock="Top" Background="{DynamicResource BilgiZeminFircasi}" CornerRadius="3"
                                         Padding="10,7" Margin="0,0,0,10" BorderThickness="1" BorderBrush="{DynamicResource KenarFircasi}">
                                     <TextBlock TextWrapping="Wrap" FontSize="12.5" Foreground="{DynamicResource BilgiMetinFircasi}"
@@ -2522,6 +2538,8 @@
                              login/kullanıcı listesi · seçili öğenin rol çipleri (tık → onay) · yetkiler · DB eşlemeleri · işlemler. -->
                         <DataTemplate DataType="{x:Type vm:GuvenlikSekmesiViewModel}">
                             <DockPanel>
+                                <!-- v23-S39: ortak çalışıyor bandı — akan çizgi + sayan süre (yarım saniyeden kısa işte görünmez) -->
+                                <views:CalisiyorBandi DockPanel.Dock="Top" Aktif="{Binding Islem.Aktif}" Metin="{Binding Islem.Metin}" DurdurKomutu="{Binding Islem.DurdurKomutu}" />
                                 <Border DockPanel.Dock="Bottom" Background="{DynamicResource DurumCubuguZeminFircasi}" Padding="12,4">
                                     <DockPanel TextElement.Foreground="{DynamicResource DurumCubuguMetinFircasi}" TextElement.FontSize="11.5">
                                         <TextBlock Text="{Binding SonYenileme}" DockPanel.Dock="Right" Margin="18,0,0,0" />
@@ -2765,6 +2783,8 @@
                              görünüm/metrik/istatistik/pencere çipleri · sorgu listesi · seçili sorgunun SQL'i + planları + çubuk. -->
                         <DataTemplate DataType="{x:Type vm:QueryStoreSekmesiViewModel}">
                             <DockPanel>
+                                <!-- v23-S39: ortak çalışıyor bandı — akan çizgi + sayan süre (yarım saniyeden kısa işte görünmez) -->
+                                <views:CalisiyorBandi DockPanel.Dock="Top" Aktif="{Binding Islem.Aktif}" Metin="{Binding Islem.Metin}" DurdurKomutu="{Binding Islem.DurdurKomutu}" />
                                 <Border DockPanel.Dock="Bottom" Background="{DynamicResource DurumCubuguZeminFircasi}" Padding="12,4">
                                     <DockPanel TextElement.Foreground="{DynamicResource DurumCubuguMetinFircasi}" TextElement.FontSize="11.5">
                                         <TextBlock Text="{Binding SonYenileme}" DockPanel.Dock="Right" Margin="18,0,0,0" />
@@ -2940,6 +2960,8 @@
                         </DataTemplate>
                         <DataTemplate DataType="{x:Type vm:AgentSekmesiViewModel}">
                             <DockPanel>
+                                <!-- v23-S39: ortak çalışıyor bandı — akan çizgi + sayan süre (yarım saniyeden kısa işte görünmez) -->
+                                <views:CalisiyorBandi DockPanel.Dock="Top" Aktif="{Binding Islem.Aktif}" Metin="{Binding Islem.Metin}" DurdurKomutu="{Binding Islem.DurdurKomutu}" />
                                 <!-- Durum çubuğu (alt) -->
                                 <Border DockPanel.Dock="Bottom" Background="{DynamicResource DurumCubuguZeminFircasi}" Padding="12,4">
                                     <DockPanel TextElement.Foreground="{DynamicResource DurumCubuguMetinFircasi}" TextElement.FontSize="11.5">
@@ -3216,6 +3238,8 @@
                         <!-- 🔎 FTS sekmesi (v23 S1+S2): keşif/envanter + arama yardımcısı + kurulum sihirbazı -->
                         <DataTemplate DataType="{x:Type vm:FtsSekmesiViewModel}">
                             <DockPanel Margin="14">
+                                <!-- v23-S39: ortak çalışıyor bandı — akan çizgi + sayan süre (yarım saniyeden kısa işte görünmez) -->
+                                <views:CalisiyorBandi DockPanel.Dock="Top" Aktif="{Binding Islem.Aktif}" Metin="{Binding Islem.Metin}" DurdurKomutu="{Binding Islem.DurdurKomutu}" />
                                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                                     <TextBlock Text="Veritabanı:" VerticalAlignment="Center" Margin="0,0,8,0"
                                                Foreground="{DynamicResource MetinFircasi}" />
@@ -3719,6 +3743,8 @@
                              O SATIRDA açar (tanım sonuçta saklı — sunucuya yeniden gidilmez). -->
                         <DataTemplate DataType="{x:Type vm:AramaSekmesiViewModel}">
                             <DockPanel>
+                                <!-- v23-S39: ortak çalışıyor bandı — akan çizgi + sayan süre (yarım saniyeden kısa işte görünmez) -->
+                                <views:CalisiyorBandi DockPanel.Dock="Top" Aktif="{Binding Araniyor, Mode=OneWay}" Metin="Nesne tanımlarında aranıyor…" />
                                 <DockPanel DockPanel.Dock="Top" Margin="4">
                                     <TextBlock DockPanel.Dock="Left" Text="DB:" VerticalAlignment="Center"
                                                Margin="0,0,4,0" Foreground="{DynamicResource SolukMetinFircasi}" />
@@ -3946,6 +3972,8 @@
                         <!-- Düzenleme sekmesi (V2-S5, FG-4.9): tabloya bağlı düzenlenebilir grid -->
                         <DataTemplate DataType="{x:Type vm:DuzenlemeSekmesiViewModel}">
                             <DockPanel>
+                                <!-- v23-S39: ortak çalışıyor bandı — akan çizgi + sayan süre (yarım saniyeden kısa işte görünmez) -->
+                                <views:CalisiyorBandi DockPanel.Dock="Top" Aktif="{Binding CalisiyorMu, Mode=OneWay}" Metin="{Binding Bilgi}" />
                                 <DockPanel DockPanel.Dock="Top" Margin="4">
                                     <Button DockPanel.Dock="Left" Content="💾 Uygula…" Style="{StaticResource BirincilDugme}"
                                             Command="{Binding UygulaCommand}"

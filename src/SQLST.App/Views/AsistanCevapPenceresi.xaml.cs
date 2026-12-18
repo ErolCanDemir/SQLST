@@ -27,7 +27,9 @@ public partial class AsistanCevapPenceresi : Window
         {
             try
             {
-                AsistanCevabi? cevap = await cevapGorevi;
+                AsistanCevabi? cevap;
+                using (Bant.Baslat("🤖 Model düşünüyor…"))
+                    cevap = await cevapGorevi;
                 if (cevap is null)
                 {
                     DurumMetni.Text = "Girdi bulunamadı.";

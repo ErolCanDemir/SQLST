@@ -2,6 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:avalon="http://icsharpcode.net/sharpdevelop/avalonedit"
+        xmlns:views="clr-namespace:SQLST.App.Views"
         Title="SQLST — SOAP İstemcisi" Width="1060" Height="720"
         WindowStartupLocation="CenterScreen" ShowInTaskbar="True"
         Background="{DynamicResource PencereZeminFircasi}" Foreground="{DynamicResource MetinFircasi}">
@@ -183,6 +184,9 @@
                                 ToolTip="İstek + yanıt zarfını yapay zekaya özetletir; Fault'ta neden + düzeltme önerir"
                                 AutomationProperties.AutomationId="BtnSoapAiYorumla" />
                     </DockPanel>
+                    <!-- v23-S39: yanıt/WSDL beklenirken belirgin gösterge — akan çizgi + sayan süre + Durdur -->
+                    <views:CalisiyorBandi x:Name="Bant" DockPanel.Dock="Top"
+                                          AutomationProperties.AutomationId="SoapCalisiyorBandi" />
                     <avalon:TextEditor x:Name="Yanit" IsReadOnly="True"
                                        FontFamily="{StaticResource KodYazisi}" FontSize="12.5"
                                        ShowLineNumbers="True" WordWrap="False" Padding="6"

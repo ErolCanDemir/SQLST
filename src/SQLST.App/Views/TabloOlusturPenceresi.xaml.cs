@@ -174,6 +174,7 @@ public partial class TabloOlusturPenceresi : Window
         HataMetni.Text = "Tablo oluşturuluyor ve satırlar aktarılıyor…";
         try
         {
+            using IDisposable bant = Bant.Baslat("Tablo oluşturuluyor ve satırlar aktarılıyor…");
             // Task.Run: CREATE + INSERT senkron ADO IO'su UI thread'ini dondurmasın (import ile aynı).
             AktarimSonucu sonuc = await Task.Run(() =>
                 veri.Aktarim.AktarAsync(istek, veri.Kaynak.Satirlar, null, CancellationToken.None));
@@ -215,6 +216,7 @@ public partial class TabloOlusturPenceresi : Window
         HataMetni.Text = "AI şema önerisi hazırlanıyor…";
         try
         {
+            using IDisposable bant = Bant.Baslat("🤖 AI şema önerisi hazırlanıyor…");
             AsistanCevabi cevap = await _aiSemaOner(VeriOzeti(veri.Kaynak));
             if (!cevap.Basarili)
             {

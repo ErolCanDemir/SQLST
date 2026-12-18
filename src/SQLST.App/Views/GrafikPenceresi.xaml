@@ -78,6 +78,10 @@
                            Visibility="{Binding SqlGorunur, Converter={StaticResource BoolGorunurluk}}"
                            AutomationProperties.AutomationId="GrafikSqlEditor" />
 
+        <!-- v23-S39: ortak çalışıyor bandı — sunucu beklenirken akan çizgi + sayan süre -->
+        <views:CalisiyorBandi DockPanel.Dock="Top" Aktif="{Binding Calisiyor}" Metin="Sorgu çalışıyor… (■ Durdur ile kesilir)"
+                              AutomationProperties.AutomationId="GrafikCalisiyorBandi" />
+
         <!-- veri tablosu (açılır) -->
         <Expander DockPanel.Dock="Bottom" IsExpanded="{Binding VeriGorunur}" Visibility="{Binding VeriVar, Converter={StaticResource BoolGorunurluk}}"
                   BorderBrush="{DynamicResource KenarFircasi}" BorderThickness="0,1,0,0" Padding="0" AutomationProperties.AutomationId="GrafikVeriExpander">

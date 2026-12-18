@@ -71,6 +71,9 @@ public sealed partial class FtsSekmesiViewModel : ObservableObject, ISekme
     private readonly Func<OnayIstegi, bool>? _onayla;   // S4 işlemleri; null → işlem yapılmaz
     private readonly bool _saltOkunur;
 
+    /// <summary>v23-S39: sekmedeki sunucu çağrıları için ortak çalışıyor bandı (akan çizgi + sayan süre).</summary>
+    public IslemGostergesi Islem { get; } = new();
+
     public FtsSekmesiViewModel(
         IReadOnlyList<string> veritabanlari, string? aktifDb,
         Func<string?, Task<SemaOnbellegi?>> onbellekGetir,
@@ -81,7 +84,8 @@ public sealed partial class FtsSekmesiViewModel : ObservableObject, ISekme
         bool saltOkunur = false)
     {
         _onbellekGetir = onbellekGetir;
-        _calistir = calistir;
+        // v23-S39: her çağrı ortak bandı açar (sıralı çağrılarda bant kesilmez).
+        _calistir = (sql, db, ct) => Islem.SarAsync("Full-Text bilgisi okunuyor…", () => calistir(sql, db, ct));
         _sekmeAc = sekmeAc;
         _sekmeAcVeCalistir = sekmeAcVeCalistir;
         _onayla = onayla;
@@ -132,6 +136,7 @@ public sealed partial class FtsSekmesiViewModel : ObservableObject, ISekme
         Kataloglar.Clear();
         try
         {
+            using IDisposable islem = Islem.Baslat("Full-Text envanteri okunuyor…");
             QueryResult kurulu = await _calistir(FtsSorgulari.KuruluMuSorgusu(), SecilenVeritabani, CancellationToken.None);
             if (kurulu.Hata is { } h)
             {

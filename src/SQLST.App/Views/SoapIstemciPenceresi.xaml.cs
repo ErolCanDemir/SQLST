@@ -26,6 +26,8 @@ public partial class SoapIstemciPenceresi : Window
     private IReadOnlyList<SoapGecmisKaydi> _gecmis = [];
     private IReadOnlyList<SoapOrtamKaydi> _ortamlar = [];
     private string _sonYanitHam = ""; // AI yorumlatma ham gövdeyle çalışır
+    private CancellationTokenSource? _cts; // v23-S39: süren istek/indirme Durdur ile kesilir
+    private bool _mesgul;                  // v23-S39: F5/Ctrl+Enter beklerken ikinci isteği GÖNDERMEZ
 
     public SoapIstemciPenceresi(
         SoapIstemcisi istemci,
@@ -205,13 +207,21 @@ public partial class SoapIstemciPenceresi : Window
             return;
         }
 
+        if (_mesgul)
+            return;
+        CancellationToken ct = IslemBaslat();
         YukleDugmesi.IsEnabled = false;
         Durum.Text = "WSDL indiriliyor…";
         try
         {
+            using IDisposable bant = Bant.Baslat("WSDL indiriliyor…", Durdur);
             (string ana, IReadOnlyList<string> ekler) =
-                await _istemci.WsdlIndirAsync(url, KimlikAl(), CancellationToken.None);
+                await _istemci.WsdlIndirAsync(url, KimlikAl(), ct);
             ServisiKur(ana, ekler);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            Durum.Text = "■ WSDL indirme durduruldu.";
         }
         catch (Exception ex) when (ex is System.Net.Http.HttpRequestException
             or System.Xml.XmlException or InvalidOperationException or TaskCanceledException)
@@ -221,6 +231,7 @@ public partial class SoapIstemciPenceresi : Window
         finally
         {
             YukleDugmesi.IsEnabled = true;
+            _mesgul = false;
         }
     }
 
@@ -235,14 +246,22 @@ public partial class SoapIstemciPenceresi : Window
         if (dlg.ShowDialog(this) != true)
             return;
 
+        if (_mesgul)
+            return;
         WsdlUrl.Text = dlg.FileName;
+        CancellationToken ct = IslemBaslat();
         YukleDugmesi.IsEnabled = false;
         Durum.Text = "WSDL dosyadan okunuyor…";
         try
         {
+            using IDisposable bant = Bant.Baslat("WSDL dosyadan okunuyor…", Durdur);
             (string ana, IReadOnlyList<string> ekler) =
-                await _istemci.WsdlDosyadanOkuAsync(dlg.FileName, CancellationToken.None);
+                await _istemci.WsdlDosyadanOkuAsync(dlg.FileName, ct);
             ServisiKur(ana, ekler);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            Durum.Text = "■ WSDL okuma durduruldu.";
         }
         catch (Exception ex) when (ex is IOException or System.Xml.XmlException
             or InvalidOperationException or UnauthorizedAccessException)
@@ -252,6 +271,7 @@ public partial class SoapIstemciPenceresi : Window
         finally
         {
             YukleDugmesi.IsEnabled = true;
+            _mesgul = false;
         }
     }
 
@@ -353,13 +373,30 @@ public partial class SoapIstemciPenceresi : Window
             return;
         }
 
+        // F5 / Ctrl+Enter düğme kilidini DOLAŞIR (Gonder_Click doğrudan çağrılır) — yanıt beklenirken
+        // ikinci basış ikinci isteği göndermesin (v23-S39).
+        if (_mesgul)
+        {
+            Durum.Text = "Önceki istek sürüyor — bitmesini bekleyin ya da ■ Durdur ile kesin.";
+            return;
+        }
+
+        CancellationToken ct = IslemBaslat();
+        bool gonderAcikti = GonderDugmesi.IsEnabled;
         GonderDugmesi.IsEnabled = false;
-        Durum.Text = "Gönderiliyor…";
+        Durum.Text = "Gönderiliyor… (■ Durdur ile iptal)";
         Yanit.Text = "";
         try
         {
-            SoapCevap cevap = await _istemci.CagirAsync(
-                adres, Aksiyon.Text.Trim(), Zarf.Text, KimlikAl(), CancellationToken.None);
+            SoapCevap cevap;
+            using (Bant.Baslat("İstek gönderildi — yanıt bekleniyor…", Durdur))
+                cevap = await _istemci.CagirAsync(adres, Aksiyon.Text.Trim(), Zarf.Text, KimlikAl(), ct);
+
+            if (ct.IsCancellationRequested)
+            {
+                Durum.Text = $"■ İstek durduruldu ({cevap.Sure.TotalMilliseconds:N0} ms) — sunucu isteği almış olabilir.";
+                return;
+            }
 
             if (cevap.Hata is not null)
             {
@@ -383,11 +420,28 @@ public partial class SoapIstemciPenceresi : Window
                 await GecmisiYukleAsync();
             }
         }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            Durum.Text = "■ İstek durduruldu — sunucu isteği almış olabilir.";
+        }
         finally
         {
-            GonderDugmesi.IsEnabled = true;
+            GonderDugmesi.IsEnabled = gonderAcikti || SeciliOperasyon() is not null;
+            _mesgul = false;
         }
     }
+
+    /// <summary>Yeni iş: önceki iptal kaynağını bırakır, meşgul bayrağını kaldırır (v23-S39).</summary>
+    private CancellationToken IslemBaslat()
+    {
+        _mesgul = true;
+        _cts?.Dispose();
+        _cts = new CancellationTokenSource();
+        return _cts.Token;
+    }
+
+    /// <summary>■ Durdur: süren isteği/indirmeyi keser. Sunucuya ulaşmış istek geri alınmaz.</summary>
+    private void Durdur() => _cts?.Cancel();
 
     /// <summary>Yanıt XML'ini girintiler; XML değilse (HTML hata sayfası vb.) olduğu gibi bırakır.</summary>
     private static string XmlGuzellestir(string metin)

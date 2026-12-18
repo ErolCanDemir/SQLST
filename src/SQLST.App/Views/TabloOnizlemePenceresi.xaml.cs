@@ -39,7 +39,10 @@ public partial class TabloOnizlemePenceresi : Window
 
     private async Task YukleAsync(Func<CancellationToken, Task<(ResultSetData? Veri, string? Hata)>> satirGetir)
     {
-        (ResultSetData? veri, string? hata) = await satirGetir(CancellationToken.None);
+        ResultSetData? veri;
+        string? hata;
+        using (Bant.Baslat("İlk satırlar alınıyor…"))
+            (veri, hata) = await satirGetir(CancellationToken.None);
         Veri.Text = veri is null
             ? $"(ilk satırlar alınamadı: {hata})"
             : TabloOnizleme.MiniTablo(veri, azamiKolon: 12, azamiHucre: 24);

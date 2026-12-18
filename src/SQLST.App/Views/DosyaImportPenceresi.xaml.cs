@@ -223,6 +223,7 @@ public partial class DosyaImportPenceresi : Window
         try
         {
             // Dosya IO arka planda — büyük dosyada pencere donmasın.
+            using IDisposable bant = Bant.Baslat("Dosya okunuyor…");
             _onizleme = await Task.Run(() => a.Excel
                 ? DosyaOkuyucu.ExcelOnizle(yol, a.Sayfa, a.Baslik, kultur)
                 : DosyaOkuyucu.MetinOnizle(yol, a.Ayrac, DosyaOkuyucu.KodlamaCoz(a.Kodlama),
@@ -304,6 +305,7 @@ public partial class DosyaImportPenceresi : Window
         {
             if (HedefDb.SelectedItem is not string db)
                 return;
+            using IDisposable bant = Bant.Baslat($"{db} tabloları okunuyor…");
             _hedefTablolar = (await _tablolariGetir(db))
                 .Where(t => t.Tur == SemaNesneTuru.Tablo).ToList();
             HedefTablo.ItemsSource = _hedefTablolar.Select(t => t.TamAd).ToList();

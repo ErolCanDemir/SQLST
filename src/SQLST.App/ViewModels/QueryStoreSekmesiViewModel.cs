@@ -54,7 +54,11 @@ public sealed partial class QueryStoreSekmesiViewModel : ObservableObject, ISekm
         _saltOkunur = saltOkunur;
     }
 
-    private Task<QueryResult> Kos(string sql, int timeoutSn = 60) => _komut(sql, Veritabani, timeoutSn, CancellationToken.None);
+    /// <summary>v23-S39: sekmedeki sunucu çağrıları için ortak çalışıyor bandı (akan çizgi + sayan süre).</summary>
+    public IslemGostergesi Islem { get; } = new();
+
+    private Task<QueryResult> Kos(string sql, int timeoutSn = 60)
+        => Islem.SarAsync("Query Store okunuyor…", () => _komut(sql, Veritabani, timeoutSn, CancellationToken.None));
 
     // ── durum ──
 
@@ -197,6 +201,7 @@ public sealed partial class QueryStoreSekmesiViewModel : ObservableObject, ISekm
         _yukleniyor = true;
         try
         {
+            using IDisposable islem = Islem.Baslat($"{Veritabani} Query Store istatistikleri okunuyor…");
             QueryResult s = await Kos(QueryStoreSorgulari.SurumSql());
             if (s.Hata is { } sh)
             {

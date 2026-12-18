@@ -41,7 +41,9 @@ public partial class MongoTeshisSekmesiViewModel : ObservableObject, ISekme
     /// <summary>Denetim izi (v10-S4): "kim ne iş yapmış" — dört motorda paylaşımlı bileşen.</summary>
     public DenetimIziViewModel DenetimIzi { get; }
 
-    [ObservableProperty] private SekmeDurumu _durum = SekmeDurumu.Bosta;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CalisiyorMu))] // v23-S39: çalışıyor bandı CalisiyorMu'ya bağlı
+    private SekmeDurumu _durum = SekmeDurumu.Bosta;
     [ObservableProperty] private string _sunucuBandi = "";
     [ObservableProperty] private string _bilgi = "";
     /// <summary>Panelin baktığı veritabanı — koleksiyon ve index bölümleri buna bağlıdır.</summary>

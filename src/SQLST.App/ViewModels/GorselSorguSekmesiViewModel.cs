@@ -58,6 +58,9 @@ public sealed partial class GorselSorguSekmesiViewModel : ObservableObject, ISek
     // Çalışan bir işi yok: her zaman tamamlanmış görünür (durum çubuğu/ikon tutarlılığı için).
     public SekmeDurumu Durum => SekmeDurumu.Tamamlandi;
 
+    /// <summary>v23-S39: sekmedeki sunucu çağrıları için ortak çalışıyor bandı (akan çizgi + sayan süre).</summary>
+    public IslemGostergesi Islem { get; } = new();
+
     /// <summary>Tuvaldeki tablo kutuları.</summary>
     public ObservableCollection<GorselSorguKutusu> Kutular { get; } = [];
 
@@ -442,6 +445,7 @@ public sealed partial class GorselSorguSekmesiViewModel : ObservableObject, ISek
         SonucBilgi = "⏳ Çalışıyor…";
         try
         {
+            using IDisposable islem = Islem.Baslat("Sorgu çalışıyor…");
             QueryResult sonuc = await SorguCalistirici(sql, CancellationToken.None);
             if (sonuc.Hata is { } hata)
             {

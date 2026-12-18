@@ -92,8 +92,13 @@ public sealed partial class GuvenlikSekmesiViewModel : ObservableObject, ISekme
         _saltOkunur = saltOkunur;
     }
 
-    private Task<QueryResult> Sunucu(string sql) => _komut(sql, "master", 60, CancellationToken.None);
-    private Task<QueryResult> Db(string sql) => _komut(sql, SeciliDb, 60, CancellationToken.None);
+    /// <summary>v23-S39: sekmedeki sunucu çağrıları için ortak çalışıyor bandı (akan çizgi + sayan süre).</summary>
+    public IslemGostergesi Islem { get; } = new();
+
+    private Task<QueryResult> Sunucu(string sql)
+        => Islem.SarAsync("Sunucu güvenlik bilgisi okunuyor…", () => _komut(sql, "master", 60, CancellationToken.None));
+    private Task<QueryResult> Db(string sql)
+        => Islem.SarAsync($"{SeciliDb} kullanıcıları okunuyor…", () => _komut(sql, SeciliDb, 60, CancellationToken.None));
 
     // ── durum ──
 
@@ -244,6 +249,7 @@ public sealed partial class GuvenlikSekmesiViewModel : ObservableObject, ISekme
         _yukleniyor = true;
         try
         {
+            using IDisposable islem = Islem.Baslat("Loginler, roller ve kullanıcılar okunuyor…");
             QueryResult o = await Sunucu(GuvenlikSorgulari.OzetSql());
             if (o.Hata is { } oh) { Ozet = null; Uyari = "⚠ Sunucu okunamadı: " + oh.Mesaj; return; }
             Ozet = GuvenlikSorgulari.OzetOku(o);

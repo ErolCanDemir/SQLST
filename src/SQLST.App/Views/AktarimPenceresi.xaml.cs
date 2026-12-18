@@ -170,7 +170,8 @@ public partial class AktarimPenceresi : Window
     {
         if (KaynakDb.SelectedItem is not string db)
             return;
-        _kaynakTablolar = await _kaynakTablolariGetir(db);
+        using (Bant.Baslat($"{db} tabloları okunuyor…"))
+            _kaynakTablolar = await _kaynakTablolariGetir(db);
         KaynakTablo.ItemsSource = _kaynakTablolar.Select(t => t.TamAd).ToList();
     }
 
@@ -188,6 +189,7 @@ public partial class AktarimPenceresi : Window
         Durum.Text = $"{profil.Ad} veritabanları okunuyor…";
         try
         {
+            using IDisposable bant = Bant.Baslat($"{profil.Ad} veritabanları okunuyor…");
             IReadOnlyList<VeritabaniBilgisi> dbler = await _semaServisi.VeritabanlariAsync(profil, CancellationToken.None);
             HedefDb.ItemsSource = dbler.Where(d => !d.SistemMi).Select(d => d.Ad).ToList();
             Durum.Text = "Hedef veritabanını seçin.";
@@ -207,6 +209,7 @@ public partial class AktarimPenceresi : Window
         Durum.Text = $"{db} tabloları okunuyor…";
         try
         {
+            using IDisposable bant = Bant.Baslat($"{db} tabloları okunuyor…");
             SemaOnbellegi sema = await _semaServisi.YukleAsync(profil, db, CancellationToken.None);
             _hedefTablolar = [.. sema.Nesneler.Where(n => n.Tur == SemaNesneTuru.Tablo)
                 .OrderBy(n => n.TamAd, StringComparer.OrdinalIgnoreCase)];
@@ -353,7 +356,8 @@ public partial class AktarimPenceresi : Window
     {
         if (KaynakDb.SelectedItem is not string db)
             return;
-        _sorguKolonlari = await _aktarim.KaynakKolonlariAsync(_kaynakProfil, db, SorguMetni.Text, CancellationToken.None);
+        using (Bant.Baslat("Sorgu kolonları keşfediliyor…"))
+            _sorguKolonlari = await _aktarim.KaynakKolonlariAsync(_kaynakProfil, db, SorguMetni.Text, CancellationToken.None);
     }
 
     private async void Aktar_Click(object sender, RoutedEventArgs e)

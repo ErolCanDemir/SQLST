@@ -771,7 +771,8 @@ public partial class MainWindow : Window // partial: GeneratedRegex
                 sekme.SureMetni,
                 [.. sekme.SonucSetleri.Select(s => (s.Baslik, s.Tablo))],
                 DateTime.Now);
-            await HtmlRaporYazici.DosyayaYazAsync(html, diyalog.FileName);
+            using (_vm.Islem.Baslat("HTML raporu yazılıyor…"))
+                await HtmlRaporYazici.DosyayaYazAsync(html, diyalog.FileName);
             _vm.Durum = $"HTML raporu kaydedildi: {Path.GetFileName(diyalog.FileName)}";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -2550,6 +2551,7 @@ public partial class MainWindow : Window // partial: GeneratedRegex
             }
             sonda++;
             _vm.Durum = $"🕸 Kayıt Haritası: {sonda}. dal yoklanıyor — {d.TamAd} (seviye {d.Derinlik})…";
+            _vm.Islem.Metin = _vm.Durum;
             (ResultSetData? set, string? _) = await _vm.TekSetSorguAsync(d.VarlikSql, veritabani, 1);
             // Sorgu hata verirse (izin yok, tablo yok…) DOLU SAYMIYORUZ ama boş da demiyoruz:
             // set null ise dal atlanır — uydurma bir "dolu" göstermek yanlış olurdu.
@@ -2576,8 +2578,11 @@ public partial class MainWindow : Window // partial: GeneratedRegex
                 await InAsync(c);
         }
 
-        foreach (SQLST.Application.KayitHaritasi.Dugum k in kok)
-            await InAsync(k);
+        using (_vm.Islem.Baslat("🕸 Kayıt Haritası: bağlı kayıtlar yoklanıyor…"))
+        {
+            foreach (SQLST.Application.KayitHaritasi.Dugum k in kok)
+                await InAsync(k);
+        }
 
         _vm.Durum = "";
         if (dolular.Count == 0)
@@ -4165,7 +4170,8 @@ public partial class MainWindow : Window // partial: GeneratedRegex
 
         try
         {
-            await XlsxYazici.DosyayaYazAsync(set.Tablo, diyalog.FileName);
+            using (_vm.Islem.Baslat("Excel dosyası yazılıyor…"))
+                await XlsxYazici.DosyayaYazAsync(set.Tablo, diyalog.FileName);
             _vm.Durum = $"Excel kaydedildi: {Path.GetFileName(diyalog.FileName)} ({set.Tablo.Rows.Count:N0} satır, tipler korunarak)";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
@@ -4190,7 +4196,8 @@ public partial class MainWindow : Window // partial: GeneratedRegex
 
         try
         {
-            await JsonYazici.DosyayaYazAsync(set.Tablo, diyalog.FileName);
+            using (_vm.Islem.Baslat("JSON dosyası yazılıyor…"))
+                await JsonYazici.DosyayaYazAsync(set.Tablo, diyalog.FileName);
             _vm.Durum = $"JSON kaydedildi: {Path.GetFileName(diyalog.FileName)} ({set.Tablo.Rows.Count:N0} satır)";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -4215,7 +4222,8 @@ public partial class MainWindow : Window // partial: GeneratedRegex
 
         try
         {
-            await CsvYazici.DosyayaYazAsync(set.Tablo, diyalog.FileName);
+            using (_vm.Islem.Baslat("CSV dosyası yazılıyor…"))
+                await CsvYazici.DosyayaYazAsync(set.Tablo, diyalog.FileName);
             _vm.Durum = $"CSV kaydedildi: {Path.GetFileName(diyalog.FileName)} ({set.Tablo.Rows.Count:N0} satır)";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -4270,9 +4278,18 @@ public partial class MainWindow : Window // partial: GeneratedRegex
 
         IptalYardimcisi.ArkaPlandaIptal(_disaAktarCts, birak: true); // m.15: Cancel UI'da bloklayabilir
         _disaAktarCts = new CancellationTokenSource();
-        var ilerleme = new Progress<long>(n => _vm.Durum = $"Dışa aktarılıyor… {n:N0} satır");
+        CancellationTokenSource iptal = _disaAktarCts;
+        var ilerleme = new Progress<long>(n =>
+        {
+            _vm.Durum = $"Dışa aktarılıyor… {n:N0} satır";
+            _vm.Islem.Metin = $"Dışa aktarılıyor… {n:N0} satır yazıldı";
+        });
         try
         {
+            // v23-S39: bant + Durdur — eskiden dışa aktarma ekrandan durdurulamıyordu.
+            using IDisposable islem = _vm.Islem.Baslat(
+                yenidenCalistir ? "Sorgu yeniden çalıştırılıp dışa aktarılıyor…" : "Dışa aktarılıyor…",
+                () => IptalYardimcisi.ArkaPlandaIptal(iptal));
             string dosya = Path.GetFileName(diyalog.FileName);
             if (yenidenCalistir)
             {

@@ -236,6 +236,7 @@ public partial class MainViewModel : ObservableObject
         Durum = $"{nesne.TamAd} tanımı alınıyor…";
         try
         {
+            using IDisposable islem = Islem.Baslat($"{nesne.TamAd} tanımı alınıyor…");
             string? tanim = await _schemaService.TanimGetirAsync(_profil, nesne, CancellationToken.None);
             if (tanim is null)
             {
@@ -261,6 +262,7 @@ public partial class MainViewModel : ObservableObject
         Durum = $"{nesne.TamAd} şeması okunuyor…";
         try
         {
+            using IDisposable islem = Islem.Baslat($"{nesne.TamAd} şeması okunuyor…");
             DuzenlemeMetasi meta = await _schemaService.DuzenlemeMetaAsync(_profil, nesne, CancellationToken.None);
             IReadOnlyList<MevcutIndex> indexler =
                 await _teshisServisi.MevcutIndexlerAsync(_profil, nesne.Veritabani, CancellationToken.None);
@@ -1327,7 +1329,10 @@ public partial class MainViewModel : ObservableObject
 
         bool gercek = _gercekPlanDestekli;
         Durum = gercek ? "Sorgu çalıştırılıyor ve plan toplanıyor…" : "Tahmini plan alınıyor…";
-        (SorguPlani? plan, string? hata) = await sorgu.PlanAlAsync(gercek);
+        SorguPlani? plan;
+        string? hata;
+        using (Islem.Baslat(Durum))
+            (plan, hata) = await sorgu.PlanAlAsync(gercek);
 
         if (plan is null)
         {
@@ -1369,7 +1374,10 @@ public partial class MainViewModel : ObservableObject
         Durum = gercek
             ? "Performans değerlendirmesi — sorgu çalıştırılıp plan ölçülüyor…"
             : "Performans değerlendirmesi — tahmini plan alınıyor…";
-        (SorguPlani? plan, string? hata) = await sorgu.PlanAlAsync(gercek);
+        SorguPlani? plan;
+        string? hata;
+        using (Islem.Baslat(Durum))
+            (plan, hata) = await sorgu.PlanAlAsync(gercek);
         if (plan is null)
         {
             Durum = $"Performans değerlendirmesi — plan alınamadı: {hata}";
@@ -1780,6 +1788,7 @@ public partial class MainViewModel : ObservableObject
         int nesil = _profilNesli; // yarış bekçisi (inceleme 2026-07-30)
         try
         {
+            using IDisposable islem = Islem.Baslat($"{veritabani} şeması okunuyor…");
             SemaOnbellegi yeni = await SemaVeFkYukleAsync(veritabani, ct);
             if (nesil != _profilNesli)
                 return null; // profil değişti — eski şema yeni profilin önbelleğine yazılmaz
@@ -1843,7 +1852,9 @@ public partial class MainViewModel : ObservableObject
             Durum = "MongoDB'de yabancı anahtar yoktur — kolon bağları SQL motorlarına özgüdür.";
             return null;
         }
-        IReadOnlyList<YabanciAnahtar> fkler = await FkleriGuvenliGetirAsync(tablo.Veritabani, CancellationToken.None);
+        IReadOnlyList<YabanciAnahtar> fkler;
+        using (Islem.Baslat("Kolon bağları (yabancı anahtarlar) okunuyor…"))
+            fkler = await FkleriGuvenliGetirAsync(tablo.Veritabani, CancellationToken.None);
         return KolonBaglari.Bul(tablo.Sema, tablo.Ad, kolonAd, fkler);
     }
 
@@ -2286,6 +2297,7 @@ public partial class MainViewModel : ObservableObject
         Durum = $"{nesne.TamAd} tanımı alınıyor…";
         try
         {
+            using IDisposable islem = Islem.Baslat($"{nesne.TamAd} tanımı alınıyor…");
             string? tanim = await _schemaService.TanimGetirAsync(_profil, nesne, CancellationToken.None);
             if (tanim is null)
             {
@@ -2398,6 +2410,10 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private bool _yukleniyor;
     [ObservableProperty] private string _durum = "Hazır";
 
+    /// <summary>v23-S39: durum çubuğundaki uzun işler (script alma, plan, ağaç/şema yükleme, dışa
+    /// aktarma) için ana penceredeki ortak çalışıyor bandı — akan çizgi + sayan süre.</summary>
+    public IslemGostergesi Islem { get; } = new();
+
     /// <summary>
     /// Kirli okuma anahtarı (FG-6.4) — tüm sekmelerde ortak. Açıkken sorgular
     /// READ UNCOMMITTED izolasyonuyla çalışır (kilit almaz ama kirli okur).
@@ -2493,7 +2509,9 @@ public partial class MainViewModel : ObservableObject
         }
 
         Durum = $"[{ad}] oluşturuluyor…";
-        QueryResult sonuc = await _executor.ExecuteAsync(p, sql, new ExecuteOptions(), CancellationToken.None);
+        QueryResult sonuc;
+        using (Islem.Baslat(Durum))
+            sonuc = await _executor.ExecuteAsync(p, sql, new ExecuteOptions(), CancellationToken.None);
         if (sonuc.Hata is { } hata)
         {
             Durum = $"⚠ Veritabanı oluşturulamadı: {hata.Mesaj}";
@@ -2650,8 +2668,9 @@ public partial class MainViewModel : ObservableObject
         _tumDugumler.Clear();
         try
         {
-            IReadOnlyList<VeritabaniBilgisi> bilgiler =
-                await _schemaService.VeritabanlariAsync(_profil, CancellationToken.None);
+            IReadOnlyList<VeritabaniBilgisi> bilgiler;
+            using (Islem.Baslat("Veritabanları listeleniyor…"))
+                bilgiler = await _schemaService.VeritabanlariAsync(_profil, CancellationToken.None);
             if (nesil != _profilNesli)
                 return; // bu arada başka profile geçildi — eski sunucunun listesi ekrana yazılmaz
 
@@ -2728,6 +2747,7 @@ public partial class MainViewModel : ObservableObject
         var sure = Stopwatch.StartNew();
         try
         {
+            using IDisposable islem = Islem.Baslat($"{dugum.Ad} şeması yükleniyor…");
             // Madde 1 (2026-07-30): Mongo'da koleksiyon ADLARI hızlı (tek round-trip), $sample ALAN
             // envanteri yavaş → önce adları göster (ağaç anında dolar), sonra tam envanteri yükle.
             // Adlar ekranda dururken alanlar arka planda gelir. Diğer motorlarda AdlariYukleAsync =

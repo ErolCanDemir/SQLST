@@ -200,7 +200,9 @@ public partial class KarsilastirmaPenceresi : Window
             return null;
         }
         SemaOzeti.Text = $"{db} şeması okunuyor…";
-        SemaOnbellegi? onbellek = await _vm.OnbellekGetirAsync(db);
+        SemaOnbellegi? onbellek;
+        using (Bant.Baslat($"{db} şeması okunuyor…"))
+            onbellek = await _vm.OnbellekGetirAsync(db);
         if (onbellek is null)
         {
             SemaOzeti.Text = $"⚠ {db} şeması okunamadı.";

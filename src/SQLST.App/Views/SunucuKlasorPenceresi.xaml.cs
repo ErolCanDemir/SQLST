@@ -27,6 +27,7 @@ public partial class SunucuKlasorPenceresi : Window
         Durum.Text = "Listeleniyor…";
         try
         {
+            using IDisposable bant = Bant.Baslat("Sunucudaki klasör listeleniyor…");
             IReadOnlyList<KlasorGirisi> girisler = await _listele(_klasor, CancellationToken.None);
             Liste.ItemsSource = girisler.Select(g => (g.KlasorMu ? "📁 " : "📄 ") + g.Ad).ToList();
             Durum.Text = $"{girisler.Count(g => g.KlasorMu)} klasör · {girisler.Count(g => !g.KlasorMu)} dosya";

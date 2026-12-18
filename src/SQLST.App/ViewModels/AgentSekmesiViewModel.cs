@@ -132,13 +132,17 @@ public sealed partial class AgentSekmesiViewModel : ObservableObject, ISekme
     /// <summary>Başlat/Durdur sonrası Agent'ın durumu yazması için beklenen süre (ms).</summary>
     public int IslemSonrasiBeklemeMs { get; set; } = 1500;
 
+    /// <summary>v23-S39: sekmedeki sunucu çağrıları için ortak çalışıyor bandı (akan çizgi + sayan süre).</summary>
+    public IslemGostergesi Islem { get; } = new();
+
     public AgentSekmesiViewModel(
         Func<string, CancellationToken, Task<QueryResult>> calistir,
         Action<string, string, string?> sekmeAc,
         Func<OnayIstegi, bool> onayla,
         bool saltOkunur)
     {
-        _calistir = calistir;
+        // v23-S39: her msdb çağrısı ortak bandı açar (sıralı çağrılarda bant kesilmez).
+        _calistir = (sql, ct) => Islem.SarAsync("SQL Agent bilgisi okunuyor…", () => calistir(sql, ct));
         _sekmeAc = sekmeAc;
         _onayla = onayla;
         _saltOkunur = saltOkunur;
@@ -284,6 +288,7 @@ public sealed partial class AgentSekmesiViewModel : ObservableObject, ISekme
         _yukleniyor = true;
         try
         {
+            using IDisposable islem = Islem.Baslat("Job'lar ve son koşular okunuyor…");
             QueryResult d = await _calistir(AgentSorgulari.DurumSorgusu(), CancellationToken.None);
             if (d.Hata is { } dh)
             {

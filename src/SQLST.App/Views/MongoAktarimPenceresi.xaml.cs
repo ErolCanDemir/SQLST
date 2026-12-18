@@ -93,7 +93,8 @@ public partial class MongoAktarimPenceresi : Window
     {
         if (KaynakDb.SelectedItem is not string db)
             return;
-        _kaynakKoleksiyonNesneleri = await _kaynakKoleksiyonlariGetir(db);
+        using (Bant.Baslat($"{db} koleksiyonları okunuyor…"))
+            _kaynakKoleksiyonNesneleri = await _kaynakKoleksiyonlariGetir(db);
         // Mongo'da koleksiyon adı ÇIPLAK geçer (TamAd "db.koleksiyon" değil — LogAnaliz dersi).
         KaynakKoleksiyon.ItemsSource = _kaynakKoleksiyonNesneleri.Select(k => k.Ad).ToList();
     }
@@ -152,6 +153,7 @@ public partial class MongoAktarimPenceresi : Window
         Durum.Text = $"{profil.Ad} veritabanları okunuyor…";
         try
         {
+            using IDisposable bant = Bant.Baslat($"{profil.Ad} veritabanları okunuyor…");
             IReadOnlyList<VeritabaniBilgisi> dbler = await _semaServisi.VeritabanlariAsync(profil, CancellationToken.None);
             HedefDb.ItemsSource = dbler.Where(d => !d.SistemMi).Select(d => d.Ad).ToList();
             Durum.Text = "Hedef veritabanını seçin ya da YENİ ad yazın.";
@@ -165,6 +167,7 @@ public partial class MongoAktarimPenceresi : Window
             return;
         try
         {
+            using IDisposable bant = Bant.Baslat($"{db} koleksiyonları okunuyor…");
             _hedefSema = await _semaServisi.YukleAsync(profil, db, CancellationToken.None);
             HedefKoleksiyon.ItemsSource = _hedefSema.Nesneler
                 .Where(n => n.Tur == SemaNesneTuru.Koleksiyon).Select(n => n.Ad).ToList();

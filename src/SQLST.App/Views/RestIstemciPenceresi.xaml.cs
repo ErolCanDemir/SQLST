@@ -340,6 +340,7 @@ public partial class RestIstemciPenceresi : Window
         DurumMetni.Text = "Gönderiliyor… (⏹ Durdur ile iptal)";
         try
         {
+            using IDisposable bant = Bant.Baslat("İstek gönderildi — yanıt bekleniyor… (⏹ Durdur ile iptal)");
             RestIstek resolved = DegiskenCozucu.CozIstek(istek, _aktifDegiskenler);
             _sonResolved = resolved;
             RestCevap cevap = await _istemci.GonderAsync(resolved, ct);
@@ -406,6 +407,7 @@ public partial class RestIstemciPenceresi : Window
         int ok = 0;
         try
         {
+            using IDisposable bant = Bant.Baslat("SQL değişkenleri çözülüyor…");
             foreach (RestDegiskenGorunum d in sqlliler)
             {
                 DurumMetni.Text = $"Değişken çözülüyor: {d.Ad}…";
@@ -775,6 +777,7 @@ public partial class RestIstemciPenceresi : Window
         DurumMetni.Text = "AI istek üretiyor…";
         try
         {
+            using IDisposable bant = Bant.Baslat("🤖 AI istek üretiyor…");
             AsistanCevabi cevap = await _aiIstekUret(aciklama);
             if (!cevap.Basarili)
             {

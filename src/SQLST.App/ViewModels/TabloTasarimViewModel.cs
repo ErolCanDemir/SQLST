@@ -203,6 +203,9 @@ public sealed partial class TabloTasarimViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(ScriptiAcCommand))]
     private bool _mesgul;
 
+    /// <summary>Çalışıyor bandının metni (v23-S39) — Mesgul sürerken ne yapıldığı.</summary>
+    [ObservableProperty] private string _mesgulMetni = "";
+
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(UygulaCommand))]
     [NotifyCanExecuteChangedFor(nameof(ScriptiAcCommand))]
@@ -229,6 +232,7 @@ public sealed partial class TabloTasarimViewModel : ObservableObject
             return;
         }
 
+        MesgulMetni = "Tablo okunuyor…";
         Mesgul = true;
         try
         {
@@ -466,6 +470,7 @@ public sealed partial class TabloTasarimViewModel : ObservableObject
         if (!_k.OnayIste(onay))
             return;
 
+        MesgulMetni = "Değişiklikler uygulanıyor…";
         Mesgul = true;
         DurumYaz("Uygulanıyor…", hata: false);
         try

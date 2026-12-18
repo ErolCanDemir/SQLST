@@ -165,6 +165,7 @@ public partial class LogAnalizPenceresi : Window
             KolonKutusu.IsEnabled = false;
             try
             {
+                using IDisposable bant = Bant.Baslat($"{tablo.Ad} alanları okunuyor…");
                 QueryResult sonuc = await _calistir(veritabani,
                     $$"""{ "find": "{{tablo.Ad.Replace("\"", "\\\"")}}", "limit": 50 }""", CancellationToken.None);
                 kolonlar = sonuc.Basarili && sonuc.ResultSetler.Count > 0
@@ -337,6 +338,7 @@ public partial class LogAnalizPenceresi : Window
         _tumGruplar = [];
         try
         {
+            using IDisposable bant = Bant.Baslat(durum);
             QueryResult sonuc = await _calistir(_veritabani, sql, ct);
             if (sonuc.IptalEdildi) { Ozet.Text = "Analiz durduruldu."; return; }
             if (sonuc.Hata is { } hata) { Ozet.Text = $"Sorgu hatası: {hata.Mesaj}"; return; }
@@ -367,6 +369,7 @@ public partial class LogAnalizPenceresi : Window
             Ozet.Text = $"{_tumGruplar.Count} grup · {kapsam} — örneklem gösteriliyor, gerçek toplam hesaplanıyor… (⏹ Durdur ile örneklemle kalırsınız)";
 
             // GERÇEK sayım (dev tabloda uzun sürebilir; iptal → örneklem sonuçları korunur).
+            Bant.Metin = "Örneklem gösteriliyor — gerçek toplam hesaplanıyor… (⏹ Durdur ile örneklemle kalırsınız)";
             IReadOnlyList<TabloLogGrubu> gercek = await GercekSayimUygula(gruplar, ct);
             GruplariGoster(gercek, esik);
             Ozet.Text = $"{_tumGruplar.Count} grup · {kapsam}. En çok: “{Kisalt(_tumGruplar[0].OrnekMesaj)}” — {_tumGruplar[0].Sayi:N0} kez"
@@ -464,6 +467,7 @@ public partial class LogAnalizPenceresi : Window
         Ozet.Text = "Ham kayıtlar getiriliyor… (⏹ Durdur ile iptal)";
         try
         {
+            using IDisposable bant = Bant.Baslat("Ham kayıtlar getiriliyor… (⏹ Durdur ile iptal)");
             string sql = LogTabloAnaliz.DetaySorgusu(
                 _motor, _hedef, _mesajKolon, g.Desen!, DetayEnFazla,
                 _zamanKolon, _kapsamModu == Kapsam.Son24, _kapsamBas, _kapsamBit,
@@ -584,6 +588,7 @@ public partial class LogAnalizPenceresi : Window
         try
         {
             string metin = string.Join("\n", gruplar.Take(25).Select(g => $"{g.Sayi}× {g.OrnekMesaj}"));
+            using IDisposable bant = Bant.Baslat("🤖 Model düşünüyor…");
             AsistanCevabi cevap = await _asistanSor(AsistanIstemleri.LogOzetle(metin));
             AiOzetAlani.Text = cevap.Metin;
         }

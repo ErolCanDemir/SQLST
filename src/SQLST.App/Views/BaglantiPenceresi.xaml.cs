@@ -71,7 +71,23 @@ public partial class BaglantiPenceresi : Window
     }
 
     private async void TestEt_Click(object sender, RoutedEventArgs e)
-        => await _vm.TestEtAsync(ParolaKutusu.Password);
+    {
+        using IDisposable bant = DenemeBandi(out CancellationToken ct);
+        await _vm.TestEtAsync(ParolaKutusu.Password, ct);
+    }
+
+    /// <summary>v23-S39: bağlantı denemesi süresince bant + Durdur. Durdur denemeyi keser
+    /// (ulaşılamayan sunucuda bağlantı zaman aşımını beklemek gerekmez).</summary>
+    private IDisposable DenemeBandi(out CancellationToken ct)
+    {
+        _denemeIptal?.Dispose();
+        _denemeIptal = new CancellationTokenSource();
+        CancellationTokenSource kaynak = _denemeIptal;
+        ct = kaynak.Token;
+        return Bant.Baslat("Bağlantı deneniyor…", () => IptalYardimcisi.ArkaPlandaIptal(kaynak));
+    }
+
+    private CancellationTokenSource? _denemeIptal;
 
     private async void Kaydet_Click(object sender, RoutedEventArgs e)
         => await _vm.KaydetAsync(ParolaKutusu.Password);
@@ -81,7 +97,9 @@ public partial class BaglantiPenceresi : Window
 
     private async Task BaglanVeAc()
     {
-        ConnectionProfile? profil = await _vm.BaglanAsync(ParolaKutusu.Password);
+        ConnectionProfile? profil;
+        using (DenemeBandi(out CancellationToken ct))
+            profil = await _vm.BaglanAsync(ParolaKutusu.Password, ct);
         if (profil is null)
             return;
 

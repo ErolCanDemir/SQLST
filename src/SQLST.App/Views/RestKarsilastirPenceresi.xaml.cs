@@ -50,6 +50,7 @@ public partial class RestKarsilastirPenceresi : Window
         Ozet.Text = "DB sorgusu çalıştırılıyor…";
         try
         {
+            using IDisposable bant = Bant.Baslat("DB sorgusu çalıştırılıyor…");
             (IReadOnlyList<string> dbKolonlar, IReadOnlyList<object?[]> dbSatirlar) = await _dbSorgu(sql);
             KarsilastirmaSonucu sonuc = YanitDbKarsilastirici.Karsilastir(
                 _apiKolonlar, _apiSatirlar, dbKolonlar, dbSatirlar, anahtar);

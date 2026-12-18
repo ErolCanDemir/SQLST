@@ -1,6 +1,6 @@
 # SQLST
 
-### ⬇ [Download SQLST 0.36.0 for Windows (installer, .exe)](https://github.com/ErolCanDemir/SQLST/releases/download/v0.36.0/SQLST-Kurulum-0.36.0.exe) · [User guide (PDF)](https://github.com/ErolCanDemir/SQLST/releases/download/v0.36.0/SQLST-Kullanim-Kilavuzu-0.36.0.pdf) · [All releases](https://github.com/ErolCanDemir/SQLST/releases)
+### ⬇ [Download SQLST 0.37.0 for Windows (installer, .exe)](https://github.com/ErolCanDemir/SQLST/releases/download/v0.37.0/SQLST-Kurulum-0.37.0.exe) · [User guide (PDF)](https://github.com/ErolCanDemir/SQLST/releases/download/v0.37.0/SQLST-Kullanim-Kilavuzu-0.37.0.pdf) · [All releases](https://github.com/ErolCanDemir/SQLST/releases)
 
 **SQLST** is a lightweight, fast and safety-first database query and management tool for Windows that works with
 **SQL Server, PostgreSQL, MySQL/MariaDB, Oracle and MongoDB** from a single interface. It is built for the
@@ -31,6 +31,7 @@ Prefer **[SQLST-AI-Kurulum-0.36.0.exe](https://github.com/ErolCanDemir/SQLST/rel
 during setup, downloads the **Qwen2.5-Coder 7B** model (~4.7 GB, Apache-2.0) from the official Ollama library — so an
 internet connection is needed once. After that the assistant runs fully on your machine; no API key, nothing leaves
 the computer. If the download is blocked, SQLST still installs and the AI tab shows what is missing.
+The AI installer was not rebuilt for 0.37.0 — after installing it, run **[SQLST-Kurulum-0.37.0.exe](https://github.com/ErolCanDemir/SQLST/releases/download/v0.37.0/SQLST-Kurulum-0.37.0.exe)** to update the app to 0.37.0.
 
 > The user interface and the user guide are in **Turkish**.
 

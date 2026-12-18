@@ -54,6 +54,8 @@
                            Foreground="{DynamicResource SolukMetinFircasi}" AutomationProperties.AutomationId="LblGeriDurum" />
             </DockPanel>
         </Border>
+        <!-- v23-S39: ortak çalışıyor bandı — sunucu beklenirken akan çizgi + sayan süre -->
+        <views:CalisiyorBandi DockPanel.Dock="Bottom" Aktif="{Binding Okunuyor}" Metin="{Binding Durum}" />
 
         <Grid Margin="14">
             <Grid.ColumnDefinitions>

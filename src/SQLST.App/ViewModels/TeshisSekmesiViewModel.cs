@@ -62,7 +62,9 @@ public partial class TeshisSekmesiViewModel : ObservableObject, ISekme
 
     public ObservableCollection<string> VeritabaniAdlari { get; }
 
-    [ObservableProperty] private SekmeDurumu _durum = SekmeDurumu.Bosta;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CalisiyorMu))] // v23-S39: çalışıyor bandı CalisiyorMu'ya bağlı
+    private SekmeDurumu _durum = SekmeDurumu.Bosta;
     [ObservableProperty] private string _uptimeBandi = "";
     /// <summary>Uptime &lt; 7 gün: DMV sayaçları güvenilmez (R1.1 kural 2) — band kırmızımsı olur.</summary>
     [ObservableProperty] private bool _uptimeGuvenilmez;

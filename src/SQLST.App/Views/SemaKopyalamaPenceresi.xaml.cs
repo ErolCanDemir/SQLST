@@ -63,6 +63,7 @@ public partial class SemaKopyalamaPenceresi : Window
         _cts = new CancellationTokenSource();
         try
         {
+            using IDisposable bant = Bant.Baslat("Şema kopyalanıyor… (■ Durdur ile kesilir)");
             var ilerleme = new Progress<string>(m => Durum.Text = m);
             SemaKopyaSonucu sonuc = await _servis.KopyalaAsync(
                 _kaynak, _kaynakDb, hedef, hedefDb, Kapsam(), ilerleme, _cts.Token);
@@ -105,6 +106,7 @@ public partial class SemaKopyalamaPenceresi : Window
         KopyalaDugmesi.IsEnabled = false;
         try
         {
+            using IDisposable bant = Bant.Baslat("Şema script'i üretiliyor…");
             var uyarilar = new List<string>();
             var ilerleme = new Progress<string>(m => Durum.Text = m);
             IReadOnlyList<SemaKopyaAdimi> plan = await _servis.PlanUretAsync(

@@ -168,7 +168,8 @@ public partial class SpSihirbaziPenceresi : Window
             return true; // değişmemiş — kullanıcının seçimlerini koru
 
         Durum.Text = "Şema okunuyor…";
-        _onbellek = await _onbellekGetir(Veritabani.SelectedItem as string);
+        using (Bant.Baslat("Şema okunuyor…"))
+            _onbellek = await _onbellekGetir(Veritabani.SelectedItem as string);
         if (_onbellek is null)
         {
             Durum.Text = "⚠ Şema okunamadı — bağlantıyı/veritabanını kontrol edin.";

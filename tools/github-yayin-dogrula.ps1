@@ -2,7 +2,9 @@
 # Kullanim: powershell -File tools\github-yayin-dogrula.ps1 -Surum 0.30.0
 # Neden: 0.30.0'da surum sayfasi dogruydu ama README 0.29.0 linkleriyle kaldi (kullanici fark etti, 14 Eki 2026).
 # Bir madde bile KIRMIZIysa yayin BITMEMIS sayilir. ASCII-only (PS 5.1 BOM'suz UTF-8'i ANSI okur).
-param([Parameter(Mandatory = $true)][string]$Surum)
+# -AiYok: bu surumde AI kurulumu YENIDEN uretilmedi (kullanici karari) - AI dosyasi aranmaz, README'deki
+#   AI linki onceki surume gidebilir (o link de HTTP 200 olmali). Diger tum maddeler aynen denetlenir.
+param([Parameter(Mandatory = $true)][string]$Surum, [switch]$AiYok)
 $ErrorActionPreference = "Stop"
 $gh = "$env:LOCALAPPDATA\gh-cli\bin\gh.exe"
 $repo = "ErolCanDemir/SQLST"
@@ -26,6 +28,7 @@ $yerel = @{
 }
 # PS 5.1 native arguman gecisi jq ifadesindeki cift tirnaklari yutar -> ham JSON alip PowerShell'de ayristir
 $uzak = (& $gh release view "v$Surum" -R $repo --json assets | Out-String | ConvertFrom-Json).assets
+if ($AiYok) { $yerel.Remove("SQLST-AI-Kurulum-$Surum.exe") }
 foreach ($ad in $yerel.Keys) {
   $a = $uzak | Where-Object { $_.name -eq $ad }
   $yb = if (Test-Path $yerel[$ad]) { (Get-Item $yerel[$ad]).Length } else { -1 }
@@ -38,6 +41,7 @@ $b64 = (& $gh api "repos/$repo/readme" | Out-String | ConvertFrom-Json).content 
 $readme = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($b64))
 $linkler = [regex]::Matches($readme, "releases/download/v([0-9.]+)/[^)\s]+") | ForEach-Object { $_.Value }
 $eski = $linkler | Where-Object { $_ -notmatch "/v$([regex]::Escape($Surum))/" }
+if ($AiYok) { $eski = $eski | Where-Object { $_ -notmatch "/SQLST-AI-Kurulum-" } }
 Kontrol "README linkleri" (($linkler.Count -gt 0) -and (-not $eski)) ("$($linkler.Count) link; eski surume giden: " + ($(if ($eski) { $eski -join ', ' } else { 'yok' })))
 
 # 4) README'deki her indirme linki aciliyor (HTTP 200)

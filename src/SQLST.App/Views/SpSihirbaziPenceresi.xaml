@@ -1,6 +1,7 @@
 <Window x:Class="SQLST.App.Views.SpSihirbaziPenceresi"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="clr-namespace:SQLST.App.Views"
         xmlns:ae="http://icsharpcode.net/sharpdevelop/avalonedit"
         Title="SQLST — 🪄 SP Sihirbazı" Width="1080" Height="720"
         MinWidth="820" MinHeight="560" ResizeMode="CanResize"
@@ -250,6 +251,8 @@
 
         <!-- ══ FOOTER ══ -->
         <DockPanel Grid.Row="2" Margin="0,12,0,0" LastChildFill="False">
+            <!-- v23-S39: ortak çalışıyor bandı — sunucu beklenirken akan çizgi + sayan süre -->
+            <views:CalisiyorBandi x:Name="Bant" DockPanel.Dock="Top" Margin="0,0,0,8" />
             <TextBlock x:Name="Durum" DockPanel.Dock="Left" VerticalAlignment="Center" TextWrapping="Wrap" FontSize="12.5"
                        Foreground="{DynamicResource BilgiMetinFircasi}" Text="Giriş/çıkış alanlarını doldurup İleri deyin."
                        AutomationProperties.AutomationId="LblSihirbazDurum" />
