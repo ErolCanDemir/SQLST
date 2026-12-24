@@ -183,6 +183,15 @@
                                 Tag="{StaticResource Ikon.Robot}" Click="AiYorumla_Click" IsEnabled="False"
                                 ToolTip="İstek + yanıt zarfını yapay zekaya özetletir; Fault'ta neden + düzeltme önerir"
                                 AutomationProperties.AutomationId="BtnSoapAiYorumla" />
+                        <!-- v23-S40: ekrandaki yanıt büyük yanıtta kısaltılmış olabilir — tamamı buradan alınır -->
+                        <Button DockPanel.Dock="Right" x:Name="YanitKaydetDugmesi" Content="💾 Yanıtı kaydet"
+                                Padding="8,1" Margin="0,0,6,0" IsEnabled="False" Click="YanitKaydet_Click"
+                                ToolTip="Servisten gelen yanıtın TAMAMINI (ham, değiştirilmemiş) dosyaya yazar"
+                                AutomationProperties.AutomationId="BtnSoapYanitKaydet" />
+                        <Button DockPanel.Dock="Right" x:Name="HamKopyalaDugmesi" Content="⧉ Ham yanıtı kopyala"
+                                Padding="8,1" Margin="0,0,6,0" IsEnabled="False" Click="HamKopyala_Click"
+                                ToolTip="Servisten gelen yanıtın TAMAMINI (ham, değiştirilmemiş) panoya kopyalar"
+                                AutomationProperties.AutomationId="BtnSoapHamKopyala" />
                     </DockPanel>
                     <!-- v23-S39: yanıt/WSDL beklenirken belirgin gösterge — akan çizgi + sayan süre + Durdur -->
                     <views:CalisiyorBandi x:Name="Bant" DockPanel.Dock="Top"

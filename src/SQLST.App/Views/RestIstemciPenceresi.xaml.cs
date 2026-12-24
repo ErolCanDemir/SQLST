@@ -345,7 +345,12 @@ public partial class RestIstemciPenceresi : Window
             _sonResolved = resolved;
             RestCevap cevap = await _istemci.GonderAsync(resolved, ct);
             _sonYanit = cevap;
-            YanitGoster(cevap);
+            // v23-S40: biçimlendirme ARKA PLANDA + çok uzun satır kısaltma — tek satırlık büyük XML/HTML ya da
+            // uzun string'li JSON yanıt editörü dakikalarca kilitliyordu (SOAP'taki ölçümün aynısı).
+            (string Metin, int Kisaltilan) gosterim;
+            using (Bant.Baslat($"Yanıt hazırlanıyor ({cevap.Govde.Length / 1024.0:N0} KB)…"))
+                gosterim = await Task.Run(() => GosterimHazirla(cevap));
+            YanitGoster(cevap, gosterim);
 
             if (_depo is not null)
             {
@@ -442,7 +447,12 @@ public partial class RestIstemciPenceresi : Window
         _ => (new SolidColorBrush(Color.FromRgb(0xFD, 0xE7, 0xE9)), new SolidColorBrush(Color.FromRgb(0xC4, 0x2B, 0x1C))),
     };
 
-    private void YanitGoster(RestCevap cevap)
+    /// <summary>Ekranda gösterilecek gövde (v23-S40): JSON girintilenir, çok uzun satırlar kısaltılır.
+    /// Saf — arka planda çağrılır; ham gövde (<see cref="RestCevap.Govde"/>) değişmez.</summary>
+    private static (string Metin, int Kisaltilan) GosterimHazirla(RestCevap c)
+        => YanitGorunumu.UzunSatirlariKisalt(JsonMu(c) ? GuzelJson(c.Govde) : c.Govde);
+
+    private void YanitGoster(RestCevap cevap, (string Metin, int Kisaltilan) gosterim)
     {
         if (cevap.Hata is { } hata)
         {
@@ -490,7 +500,9 @@ public partial class RestIstemciPenceresi : Window
         JsonTemasiUygula(Yanit);
         if (!json)
             Yanit.SyntaxHighlighting = null;
-        Yanit.Text = json ? GuzelJson(cevap.Govde) : cevap.Govde;
+        Yanit.Text = gosterim.Metin;
+        if (gosterim.Kisaltilan > 0)
+            DurumMetni.Text += $" · {gosterim.Kisaltilan:N0} çok uzun satır ekranda kısaltıldı — tamamı için ⋯ → Ham yanıtı kopyala / Yanıtı kaydet";
         YanitBaslikGrid.ItemsSource = cevap.Basliklar;
         // "Tabloya kaydet" ve "DB ile karşılaştır" yalnız JSON gövdede etkin (kolon+satır çıkarılabilir).
         bool jsonDolu = json && !string.IsNullOrWhiteSpace(cevap.Govde);
@@ -678,7 +690,48 @@ public partial class RestIstemciPenceresi : Window
             DurumMetni.Text = "Önce bir yanıt alın.";
             return;
         }
-        new RestJsonPenceresi(JsonMu(y) ? GuzelJson(y.Govde) : y.Govde).Show();
+        new RestJsonPenceresi(GosterimHazirla(y).Metin).Show(); // v23-S40: uzun satır burada da kısaltılır
+    }
+
+    /// <summary>⧉ Ham yanıtı kopyala (v23-S40): ekrandaki (kısaltılmış olabilecek) görüntü değil, gövdenin tamamı.</summary>
+    private void HamKopyala_Click(object sender, RoutedEventArgs e)
+    {
+        if (_sonYanit is not { } y || string.IsNullOrEmpty(y.Govde))
+        {
+            DurumMetni.Text = "Önce bir yanıt alın.";
+            return;
+        }
+        DurumMetni.Text = PanoYazici.Yaz(y.Govde, null, out string? hata)
+            ? $"Ham yanıt panoya kopyalandı ({y.Govde.Length:N0} karakter)."
+            : $"Kopyalanamadı — {hata}";
+    }
+
+    /// <summary>💾 Yanıtı kaydet (v23-S40): ham gövdenin tamamı UTF-8 dosyaya.</summary>
+    private async void YanitKaydet_Click(object sender, RoutedEventArgs e)
+    {
+        if (_sonYanit is not { } y || string.IsNullOrEmpty(y.Govde))
+        {
+            DurumMetni.Text = "Önce bir yanıt alın.";
+            return;
+        }
+        var dlg = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "REST yanıtını kaydet",
+            FileName = $"rest-yanit-{DateTime.Now:yyyyMMdd-HHmmss}{(JsonMu(y) ? ".json" : ".txt")}",
+            Filter = "JSON (*.json)|*.json|Metin (*.txt)|*.txt|Tüm dosyalar (*.*)|*.*",
+            FilterIndex = JsonMu(y) ? 1 : 2,
+        };
+        if (dlg.ShowDialog(this) != true)
+            return;
+        try
+        {
+            await System.IO.File.WriteAllTextAsync(dlg.FileName, y.Govde, new UTF8Encoding(false));
+            DurumMetni.Text = $"Yanıt kaydedildi: {System.IO.Path.GetFileName(dlg.FileName)} ({y.Govde.Length:N0} karakter).";
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+            DurumMetni.Text = $"⚠ Yanıt kaydedilemedi: {ex.Message}";
+        }
     }
 
     private void UrlKopyala_Click(object sender, RoutedEventArgs e)

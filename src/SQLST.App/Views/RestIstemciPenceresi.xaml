@@ -299,6 +299,11 @@
                                               Click="UrlAc_Click" AutomationProperties.AutomationId="BtnRestUrlAc" />
                                     <MenuItem x:Name="JsonAcDugmesi" Header="🗎 Yanıtı ayrı pencerede aç"
                                               Click="JsonAc_Click" AutomationProperties.AutomationId="BtnRestJsonAc" />
+                                    <!-- v23-S40: büyük yanıtta ekran kısaltılmış olabilir — gövdenin tamamı buradan -->
+                                    <MenuItem Header="⧉ Ham yanıtı kopyala" Click="HamKopyala_Click"
+                                              AutomationProperties.AutomationId="BtnRestHamKopyala" />
+                                    <MenuItem Header="💾 Yanıtı kaydet" Click="YanitKaydet_Click"
+                                              AutomationProperties.AutomationId="BtnRestYanitKaydet" />
                                 </ContextMenu>
                             </Button.ContextMenu>
                         </Button>

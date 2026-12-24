@@ -3,7 +3,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Xml.Linq;
 using SQLST.Application;
 using SQLST.Contracts;
 using SQLST.Infrastructure;
@@ -386,6 +385,8 @@ public partial class SoapIstemciPenceresi : Window
         GonderDugmesi.IsEnabled = false;
         Durum.Text = "Gönderiliyor… (■ Durdur ile iptal)";
         Yanit.Text = "";
+        _sonYanitHam = "";
+        HamKopyalaDugmesi.IsEnabled = YanitKaydetDugmesi.IsEnabled = false;
         try
         {
             SoapCevap cevap;
@@ -405,11 +406,19 @@ public partial class SoapIstemciPenceresi : Window
             }
 
             _sonYanitHam = cevap.Govde;
-            Yanit.Text = XmlGuzellestir(cevap.Govde);
+            // v23-S40 (kullanıcı 2026-12-21: "5000 satır dönen istekte proje donuyor"): biçimlendirme ARKA
+            // PLANDA; metin olarak dönen iç XML açılır, yine de çok uzun kalan satır ekranda kısaltılır —
+            // editör tek dev satırı dizerken dakikalarca kilitleniyordu (ölçüm: YanitGorunumu açıklaması).
+            YanitGorunumu.Sonuc gorunum;
+            using (Bant.Baslat($"Yanıt hazırlanıyor ({cevap.Govde.Length / 1024.0:N0} KB)…"))
+                gorunum = await Task.Run(() => YanitGorunumu.XmlHazirla(cevap.Govde));
+            Yanit.Text = gorunum.Metin;
+            HamKopyalaDugmesi.IsEnabled = YanitKaydetDugmesi.IsEnabled = cevap.Govde.Length > 0;
             AiYorumlaDugmesi.IsEnabled = _aiYorumla is not null;
-            Durum.Text = cevap.FaultMu
+            Durum.Text = (cevap.FaultMu
                 ? $"⚠ SOAP FAULT döndü (HTTP {cevap.HttpDurum}, {cevap.Sure.TotalMilliseconds:N0} ms) — ayrıntı yanıtta."
-                : $"✔ HTTP {cevap.HttpDurum} · {cevap.Sure.TotalMilliseconds:N0} ms";
+                : $"✔ HTTP {cevap.HttpDurum} · {cevap.Sure.TotalMilliseconds:N0} ms · {cevap.Govde.Length / 1024.0:N0} KB")
+                + GorunumNotu(gorunum);
 
             // Kalıcı geçmiş (v14-S3): kayıt at, listeyi tazele — depo yoksa sessizce atlanır.
             if (_depo is not null)
@@ -443,16 +452,49 @@ public partial class SoapIstemciPenceresi : Window
     /// <summary>■ Durdur: süren isteği/indirmeyi keser. Sunucuya ulaşmış istek geri alınmaz.</summary>
     private void Durdur() => _cts?.Cancel();
 
-    /// <summary>Yanıt XML'ini girintiler; XML değilse (HTML hata sayfası vb.) olduğu gibi bırakır.</summary>
-    private static string XmlGuzellestir(string metin)
+    /// <summary>Ekrandaki yanıtın hamdan farkını durum satırına yazar (v23-S40) — kullanıcı neyin açıldığını /
+    /// kısaltıldığını bilsin; tamamı için düğmeler gösterilir.</summary>
+    private static string GorunumNotu(YanitGorunumu.Sonuc g)
     {
+        var notlar = new List<string>();
+        if (g.IcXmlAcilan > 0)
+            notlar.Add("metin olarak dönen iç XML okunabilsin diye açıldı");
+        if (g.KisaltilanSatir > 0)
+            notlar.Add($"{g.KisaltilanSatir:N0} çok uzun satır ekranda kısaltıldı — tamamı için ⧉ Ham yanıtı kopyala / 💾 Yanıtı kaydet");
+        return notlar.Count == 0 ? "" : " · " + string.Join(" · ", notlar);
+    }
+
+    /// <summary>⧉ Ham yanıtı kopyala (v23-S40): ekrandaki görüntü değil, servisin döndürdüğü gövdenin tamamı.</summary>
+    private void HamKopyala_Click(object sender, RoutedEventArgs e)
+    {
+        if (_sonYanitHam.Length == 0)
+            return;
+        Durum.Text = PanoYazici.Yaz(_sonYanitHam, null, out string? hata)
+            ? $"Ham yanıt panoya kopyalandı ({_sonYanitHam.Length:N0} karakter)."
+            : $"Kopyalanamadı — {hata}";
+    }
+
+    /// <summary>💾 Yanıtı kaydet (v23-S40): ham gövdenin tamamı UTF-8 dosyaya.</summary>
+    private async void YanitKaydet_Click(object sender, RoutedEventArgs e)
+    {
+        if (_sonYanitHam.Length == 0)
+            return;
+        var dlg = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "SOAP yanıtını kaydet",
+            FileName = $"soap-yanit-{DateTime.Now:yyyyMMdd-HHmmss}.xml",
+            Filter = "XML (*.xml)|*.xml|Tüm dosyalar (*.*)|*.*",
+        };
+        if (dlg.ShowDialog(this) != true)
+            return;
         try
         {
-            return XDocument.Parse(metin).ToString();
+            await File.WriteAllTextAsync(dlg.FileName, _sonYanitHam, new System.Text.UTF8Encoding(false));
+            Durum.Text = $"Yanıt kaydedildi: {Path.GetFileName(dlg.FileName)} ({_sonYanitHam.Length:N0} karakter).";
         }
-        catch (System.Xml.XmlException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return metin;
+            Durum.Text = $"⚠ Yanıt kaydedilemedi: {ex.Message}";
         }
     }
 }
